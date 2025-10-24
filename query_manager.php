@@ -1,0 +1,1018 @@
+<?php
+session_start();
+include 'database-connection.php';
+
+if (!isset($_SESSION['login_id'])) 
+{
+    header("Location: login.php");
+    exit();
+}
+
+// Handle query response
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['query_id']) && isset($_POST['response'])) {
+    $query_id = $_POST['query_id'];
+    $response = trim($_POST['response']);
+    
+    if (!empty($response)) {
+        $stmt = $conn->prepare("UPDATE user_queries SET response = ?, status = 'Resolved', responded_at = CURRENT_TIMESTAMP WHERE query_id = ?");
+        $stmt->bind_param("si", $response, $query_id);
+        
+        if ($stmt->execute()) {
+            $_SESSION['success'] = "Response sent successfully!";
+        } else {
+            $_SESSION['error'] = "Failed to send response. Please try again.";
+        }
+        $stmt->close();
+    }
+}
+
+// Get filter value from URL parameter
+$filter = isset($_GET['filter']) ? $_GET['filter'] : 'all';
+
+// Modify the query based on filter
+$sql = "SELECT * FROM user_queries";
+if ($filter === 'pending') {
+    $sql .= " WHERE status = 'Pending'";
+} elseif ($filter === 'resolved') {
+    $sql .= " WHERE status = 'Resolved'";
+}
+$sql .= " ORDER BY created_at DESC";
+
+// Get all queries
+$queries = [];
+$stmt = $conn->prepare($sql);
+$stmt->execute();
+$result = $stmt->get_result();
+while ($row = $result->fetch_assoc()) {
+    $queries[] = $row;
+}
+$stmt->close();
+
+// Get pending queries count for sidebar badge
+$pending_count = 0;
+$count_stmt = $conn->prepare("SELECT COUNT(*) as count FROM user_queries WHERE status = 'Pending'");
+$count_stmt->execute();
+$count_result = $count_stmt->get_result();
+if ($row = $count_result->fetch_assoc()) {
+    $pending_count = $row['count'];
+}
+$count_stmt->close();
+
+// Update the sidebar user queries link HTML
+$user_queries_link = '<a class="nav-link active" href="query_manager.php">
+    <i class="fas fa-message me-2"></i>User queries';
+if ($pending_count > 0) {
+    $user_queries_link .= '<span class="badge bg-danger rounded-pill ms-2 notification-badge">' . $pending_count . '</span>';
+}
+$user_queries_link .= '</a>';
+?>
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <!-- Bootstrap CSS -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <!-- Font Awesome -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+    <!-- Google Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <title>Manage User Queries - Leaf and Roots</title>
+    <style>
+        :root {
+            --primary-color: #00a859;
+            --secondary-color: #e8f5e9;
+            --dark-color: #1a1a1a;
+            --light-color: #f8f9fa;
+            --success-color: #00a859;
+            --warning-color: #ff9800;
+            --danger-color: #f44336;
+        }
+        body {
+            font-family: 'Poppins', sans-serif;
+            background-color: #f0f2f5;
+        }
+        .sidebar {
+            background: rgba(255, 255, 255, 0.95);
+            backdrop-filter: blur(10px);
+            position: fixed;
+            top: 0;
+            left: 0;
+            height: 100vh;
+            width: 16.6667%; /* col-md-3 col-lg-2 */
+            min-width: 200px;
+            max-width: 260px;
+            box-shadow: 0 0 20px rgba(0, 0, 0, 0.05);
+            border-right: 1px solid rgba(0, 0, 0, 0.05);
+            z-index: 1040;
+        }
+        .sidebar .nav-link {
+            color: var(--dark-color);
+            margin: 8px 0;
+            border-radius: 10px;
+            transition: all 0.3s ease;
+        }
+        .sidebar .nav-link:hover, .sidebar .nav-link.active {
+            background-color: var(--secondary-color);
+            color: var(--primary-color);
+        }
+        .sidebar .nav-link i {
+            width: 24px;
+            text-align: center;
+        }
+        .main-content {
+            background-color: #f0f2f5;
+            margin-left: 16.6667%;
+            min-height: 100vh;
+            transition: margin-left 0.3s;
+        }
+        @media (max-width: 991.98px) {
+            .sidebar {
+                position: static;
+                width: 100%;
+                min-width: unset;
+                max-width: unset;
+                height: auto;
+            }
+            .main-content {
+                margin-left: 0;
+            }
+        }
+        .main-container {
+            max-width: 1200px;
+            margin: 56px auto 0 auto;
+            background: rgba(255,255,255,0.82);
+            border-radius: 28px;
+            box-shadow: 0 12px 40px 0 rgba(31, 38, 135, 0.13);
+            padding: 3.2rem 2.5rem 2.5rem 2.5rem;
+            position: relative;
+            overflow: hidden;
+            backdrop-filter: blur(10px);
+        }
+        .main-container::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 8px;
+            height: 100%;
+            background: linear-gradient(180deg, var(--primary-color) 0%, #81c784 100%);
+            border-radius: 28px 0 0 28px;
+            z-index: 1;
+        }
+        .main-container::after {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            background: linear-gradient(120deg, rgba(0,168,89,0.04) 0%, rgba(129,199,132,0.03) 100%);
+            z-index: 2;
+            border-radius: 28px;
+        }
+        .main-container > * {
+            position: relative;
+            z-index: 3;
+        }
+        .page-header {
+            background: none;
+            padding: 0 0 10px 0;
+            border-radius: 0;
+            box-shadow: none;
+            margin-bottom: 10px;
+        }
+        .page-title {
+            color: var(--primary-color);
+            font-weight: 700;
+            margin: 0;
+            font-size: 1.7rem;
+            letter-spacing: 0.2px;
+        }
+        .filter-container {
+            background: #fff;
+            padding: 10px 22px;
+            border-radius: 12px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.06);
+            margin-bottom: 0;
+            border: 1px solid #e0e0e0;
+            display: flex;
+            align-items: center;
+            justify-content: flex-end;
+            min-width: 220px;
+        }
+        .filter-select {
+            padding: 10px 38px 10px 18px;
+            border-radius: 25px;
+            border: 1.5px solid #e0e0e0;
+            background-color: #f8f9fa;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            font-size: 1rem;
+            color: #424242;
+            box-shadow: 0 2px 5px rgba(0, 0, 0, 0.04);
+            width: 200px;
+            appearance: none;
+            background-image: url('data:image/svg+xml;utf8,<svg fill="%2300a859" height="20" viewBox="0 0 20 20" width="20" xmlns="http://www.w3.org/2000/svg"><path d="M7.293 7.293a1 1 0 011.414 0L10 8.586l1.293-1.293a1 1 0 111.414 1.414l-2 2a1 1 0 01-1.414 0l-2-2a1 1 0 010-1.414z"/></svg>');
+            background-repeat: no-repeat;
+            background-position: right 14px center;
+            background-size: 18px 18px;
+        }
+        .filter-select:hover, .filter-select:focus {
+            border-color: var(--primary-color);
+            box-shadow: 0 4px 10px rgba(0,168,89,0.08);
+            outline: none;
+        }
+        @media (max-width: 991.98px) {
+            .filter-container {
+                justify-content: flex-start;
+                min-width: unset;
+                padding: 10px 10px;
+            }
+            .filter-select {
+                width: 100%;
+                min-width: 0;
+            }
+        }
+        .main-divider {
+            height: 1px;
+            background: #e0e0e0;
+            border: none;
+            margin: 18px 0 24px 0;
+        }
+        .stats-container {
+            display: flex;
+            gap: 32px;
+            margin-bottom: 36px;
+            justify-content: flex-start;
+        }
+        .stat-card {
+            background: #fff;
+            padding: 14px 18px;
+            border-radius: 10px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.04);
+            flex: 1;
+            text-align: left;
+            border: 1px solid #f0f0f0;
+            min-width: 160px;
+            max-width: 220px;
+        }
+        .stat-title {
+            color: #6c757d;
+            font-size: 0.98rem;
+            margin-bottom: 6px;
+            font-weight: 500;
+        }
+        .stat-value {
+            color: var(--primary-color);
+            font-size: 1.35rem;
+            font-weight: 700;
+            margin-bottom: 0;
+            letter-spacing: 0.2px;
+        }
+        .query-card {
+            border: 1px solid #f0f0f0;
+            border-radius: 14px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.04);
+            margin-bottom: 32px;
+            background: #fff;
+            overflow: hidden;
+        }
+        .query-header {
+            background: #fff;
+            color: var(--dark-color);
+            padding: 18px 22px 10px 22px;
+            border-radius: 14px 14px 0 0;
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            border-bottom: 1px solid #f0f0f0;
+        }
+        .query-title {
+            font-size: 1.08rem;
+            font-weight: 700;
+            margin: 0;
+            color: var(--dark-color);
+            flex: 1;
+        }
+        .query-header .status-badge {
+            margin-left: 16px;
+            margin-top: 2px;
+        }
+        .query-meta {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 18px 32px;
+            margin-bottom: 12px;
+            padding: 0 22px;
+            background: none;
+            border-radius: 0;
+            border: none;
+            font-size: 0.97rem;
+        }
+        .meta-item {
+            display: flex;
+            align-items: center;
+            background: none;
+            padding: 0;
+            border-radius: 0;
+            box-shadow: none;
+            font-size: 0.97rem;
+            color: #6c757d;
+        }
+        .meta-item i {
+            color: #bdbdbd;
+            margin-right: 7px;
+            font-size: 1rem;
+        }
+        .meta-item span {
+            color: #2c3e50;
+            font-weight: 500;
+        }
+        .query-body {
+            padding: 10px 22px 18px 22px;
+            background: transparent;
+        }
+        .query-content {
+            background: #f8f9fa;
+            padding: 14px 16px;
+            border-radius: 8px;
+            margin-bottom: 16px;
+            border-left: 3px solid #e0e0e0;
+        }
+        .query-content p {
+            color: #2c3e50;
+            line-height: 1.6;
+            margin-bottom: 0;
+            font-size: 0.98rem;
+        }
+        .query-divider {
+            height: 1px;
+            background: #f0f0f0;
+            border: none;
+            margin: 18px 0 14px 0;
+        }
+        .response-form, .response-section {
+            background: #f8f9fa;
+            padding: 18px 16px;
+            border-radius: 8px;
+            margin-top: 16px;
+            border: 1px solid #f0f0f0;
+        }
+        .status-badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 5px 16px;
+            border-radius: 16px;
+            font-size: 0.97rem;
+            font-weight: 500;
+            letter-spacing: 0.2px;
+            border: none;
+            box-shadow: none;
+            background: #e0e0e0;
+            color: #fff;
+        }
+        .status-pending {
+            background: #ffc107;
+            color: #fff;
+        }
+        .status-resolved {
+            background: #00a859;
+            color: #fff;
+        }
+        .response-form .form-label {
+            color: #2c3e50;
+            font-weight: 600;
+            margin-bottom: 8px;
+            font-size: 0.98rem;
+        }
+        .response-form .form-control {
+            border-radius: 8px;
+            border: 1.5px solid #e0e0e0;
+            padding: 10px;
+            transition: all 0.3s ease;
+            font-size: 0.97rem;
+        }
+        .response-form .form-control:focus {
+            border-color: var(--primary-color);
+            box-shadow: 0 2px 8px rgba(25, 135, 84, 0.10);
+        }
+        .response-section h6 {
+            color: var(--primary-color);
+            font-weight: 700;
+            margin-bottom: 10px;
+            font-size: 1.01rem;
+            display: flex;
+            align-items: center;
+        }
+        .response-section h6 i {
+            margin-right: 7px;
+        }
+        .response-section p {
+            color: #2c3e50;
+            line-height: 1.6;
+            margin-bottom: 10px;
+            font-size: 0.97rem;
+        }
+        .response-section small {
+            color: #6c757d;
+            font-size: 0.91rem;
+            display: flex;
+            align-items: center;
+        }
+        .response-section small i {
+            margin-right: 5px;
+        }
+        .btn-primary {
+            background: linear-gradient(135deg, var(--primary-color) 0%, #20c997 100%);
+            border: none !important;
+            padding: 10px 24px;
+            border-radius: 18px;
+            font-weight: 600;
+            letter-spacing: 0.3px;
+            box-shadow: none;
+            transition: all 0.3s ease;
+            font-size: 0.97rem;
+            outline: none !important;
+        }
+        .btn-primary:hover {
+            transform: translateY(-1px);
+            box-shadow: 0 2px 8px rgba(25, 135, 84, 0.10);
+        }
+        .btn-primary:focus {
+            box-shadow: 0 2px 8px rgba(25, 135, 84, 0.10);
+            outline: none !important;
+            border: none !important;
+        }
+        .btn-primary:active {
+            transform: translateY(0);
+            box-shadow: none;
+            border: none !important;
+        }
+        .alert {
+            border-radius: 12px;
+            padding: 16px;
+            margin-bottom: 18px;
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
+            border: none;
+        }
+        @media (max-width: 991.98px) {
+            .main-container {
+                max-width: 100%;
+                padding: 1.2rem 0.5rem;
+            }
+            .stats-container {
+                flex-direction: column;
+                gap: 12px;
+            }
+            .query-header, .query-body {
+                padding-left: 0.7rem;
+                padding-right: 0.7rem;
+            }
+        }
+        .sidebar-dropdown-menu {
+            display: none;
+            background: #fff;
+            border-radius: 10px;
+            z-index: 2000;
+            padding: 0.5rem 0;
+            margin: 0 0 10px 0;
+            border: 1px solid #e0e0e0;
+            box-shadow: 0 4px 16px rgba(0,0,0,0.10);
+            position: static;
+        }
+        .sidebar-dropdown-menu.show {
+            display: block;
+        }
+        .sidebar-dropdown-menu .dropdown-item {
+            display: flex;
+            align-items: center;
+            padding: 8px 22px;
+            color: #1a1a1a;
+            text-decoration: none;
+            font-size: 0.95rem;
+            border-radius: 0;
+            transition: background 0.2s;
+            background: none;
+            margin: 0;
+        }
+        .sidebar-dropdown-menu .dropdown-item:hover {
+            background: #e8f5e9;
+            color: #00a859;
+        }
+        .prune-dropdown-parent, .project-dropdown-parent {
+            position: relative;
+        }
+        .prune-dropdown-parent .nav-link, .project-dropdown-parent .nav-link {
+            margin-bottom: 0;
+        }
+        .sub-nav-item .nav-link { }
+        /* Logout button styles */
+        .logout-container {
+            position: absolute;
+            bottom: 20px;
+            left: 0;
+            right: 0;
+            padding: 0 1.5rem;
+            margin-top: auto;
+        }
+
+        .logout-btn {
+            display: flex;
+            align-items: center;
+            padding: 12px 20px;
+            background: linear-gradient(145deg, #ff4d4d, #dc3545);
+            color: white;
+            border-radius: 12px;
+            text-decoration: none;
+            transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+            box-shadow: 0 4px 15px rgba(220, 53, 69, 0.2);
+        }
+
+        .logout-btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 6px 20px rgba(220, 53, 69, 0.3);
+            color: white;
+        }
+
+        .logout-btn i {
+            margin-right: 10px;
+            transition: transform 0.3s ease;
+        }
+
+        .logout-btn:hover i {
+            transform: translateX(-4px) rotate(-180deg);
+        }
+
+        .logout-btn .btn-text {
+            font-weight: 500;
+            letter-spacing: 0.5px;
+        }
+
+        /* Add pulse animation */
+        @keyframes pulse {
+            0% {
+                box-shadow: 0 4px 15px rgba(220, 53, 69, 0.2);
+            }
+            50% {
+                box-shadow: 0 4px 25px rgba(220, 53, 69, 0.4);
+            }
+            100% {
+                box-shadow: 0 4px 15px rgba(220, 53, 69, 0.2);
+            }
+        }
+
+        .logout-btn:active {
+            transform: scale(0.95);
+            animation: pulse 0.3s ease-in-out;
+        }
+
+        /* Staff Assignment Section Styles */
+        .staff-assignment-section .card {
+            border: 1px solid #e0e0e0;
+            border-radius: 14px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.04);
+            background: #fff;
+        }
+
+        .staff-assignment-section .card-title {
+            color: var(--primary-color);
+            font-weight: 600;
+            font-size: 1.1rem;
+            margin-bottom: 1rem;
+        }
+
+        .staff-info {
+            background: #f8f9fa;
+            padding: 12px 16px;
+            border-radius: 8px;
+            border-left: 3px solid var(--primary-color);
+        }
+
+        .staff-name {
+            font-weight: 600;
+            color: #2c3e50;
+            font-size: 1.05rem;
+            display: block;
+            margin-bottom: 4px;
+        }
+
+        .staff-info small {
+            display: block;
+            color: #6c757d;
+            margin-top: 4px;
+        }
+
+        .staff-info small i {
+            width: 16px;
+            color: #adb5bd;
+        }
+
+        .staff-assignment-form select.form-select {
+            border-radius: 8px;
+            border: 1.5px solid #e0e0e0;
+            padding: 10px 14px;
+            font-size: 0.95rem;
+        }
+
+        .staff-assignment-form select.form-select:focus {
+            border-color: var(--primary-color);
+            box-shadow: 0 2px 8px rgba(25, 135, 84, 0.10);
+        }
+
+        .staff-assignment-form label {
+            color: #2c3e50;
+            font-weight: 500;
+            font-size: 0.95rem;
+            margin-bottom: 8px;
+        }
+
+        @media (max-width: 991.98px) {
+            .staff-assignment-section .row {
+                gap: 1rem;
+            }
+            .staff-assignment-section .col-md-4 {
+                width: 100%;
+            }
+        }
+
+        /* Notification Badge Styles */
+        .notification-badge {
+            font-size: 0.7rem;
+            padding: 0.25rem 0.5rem;
+            font-weight: 600;
+            animation: badge-pulse 2s infinite;
+            box-shadow: 0 0 0 rgba(220, 53, 69, 0.4);
+        }
+
+        @keyframes badge-pulse {
+            0% {
+                box-shadow: 0 0 0 0 rgba(220, 53, 69, 0.4);
+            }
+            70% {
+                box-shadow: 0 0 0 10px rgba(220, 53, 69, 0);
+            }
+            100% {
+                box-shadow: 0 0 0 0 rgba(220, 53, 69, 0);
+            }
+        }
+
+        .nav-link .notification-badge {
+            transition: all 0.3s ease;
+        }
+
+        .nav-link:hover .notification-badge {
+            transform: scale(1.1);
+        }
+    </style>
+</head>
+<body>
+    <div class="container-fluid">
+        <div class="row">
+            <!-- Sidebar -->
+            <div class="col-md-3 col-lg-2 px-0 sidebar">
+                <div class="p-4">
+                    <div class="mb-4 d-flex align-items-center justify-content-center">
+                        <div style="background:#fff; border-radius:12px; box-shadow:0 2px 8px rgba(0,0,0,0.08); padding:12px 18px; display:flex; flex-direction:column; align-items:center; min-width:90px;">
+                            <span style="font-size:1.5rem; font-weight:700; color:var(--primary-color); line-height:1;">leaf</span>
+                            <span style="font-size:1.1rem; font-weight:700; color:var(--primary-color); line-height:1;">
+                                <span style="font-size:0.9rem; font-weight:600;">&amp;</span> root
+                            </span>
+                        </div>
+                    </div>
+                    <h4 class="mb-0 text-center" style="font-weight:700; color:var(--primary-color); letter-spacing:1px;">Leaf and Roots</h4>
+                    <ul class="nav flex-column">
+                        <li class="nav-item">
+                            <a class="nav-link" href="admindashboard.php"><i class="fas fa-home me-2"></i>Dashboard</a>
+                        </li>
+                        <!-- <li class="nav-item">
+                            <a class="nav-link" href="plant_add.php"><i class="fas fa-seedling me-2"></i>Plants</a>
+                        </li>
+                        <li class="nav-item">
+                            <a class="nav-link" href="category add.php"><i class="fas fa-tag me-2"></i>Category</a>
+                        </li> -->
+                        <li class="nav-item prune-dropdown-parent">
+                            <a class="nav-link" href="#" id="pruneManagerLink" aria-haspopup="true" aria-expanded="false" tabindex="0">
+                                <i class="fas fa-scissors me-2"></i>Prune Manager
+                            </a>
+                            <div class="sidebar-dropdown-menu" id="pruneDropdownMenu">
+                                <a href="prune_manager.php?section=plant" class="dropdown-item" role="menuitem" tabindex="0"><i class="fas fa-seedling me-2"></i>Plant Management</a>
+                                <a href="prune_manager.php?section=category" class="dropdown-item" role="menuitem" tabindex="0"><i class="fas fa-tag me-2"></i>Category Management</a>
+                                <a href="staff_management.php?section=staff" class="dropdown-item" role="menuitem" tabindex="0"><i class="fas fa-user-friends me-2"></i>Staff Management</a>
+                            </div>
+                        </li>
+                        <li class="nav-item project-dropdown-parent">
+                            <a class="nav-link" href="#" id="projectManagerLink" aria-haspopup="true" aria-expanded="false" tabindex="0">
+                                <i class="fas fa-project-diagram me-2"></i>Projects
+                            </a>
+                            <div class="sidebar-dropdown-menu" id="projectDropdownMenu" role="menu" aria-label="Project Submenu">
+                                <!-- <a href="add_blog.php" class="dropdown-item" role="menuitem" tabindex="0"><i class="fas fa-plus me-2"></i>Add Project</a> -->
+                                <a href="manage_project.php" class="dropdown-item" role="menuitem" tabindex="0"><i class="fas fa-tasks me-2"></i>Manage Projects</a>
+                            </div>
+                        </li>
+                        <li class="nav-item">
+                            <?php echo $user_queries_link; ?>
+                        </li>
+                        <li class="nav-item">
+                            <a class="nav-link" href="reports.php"><i class="fas fa-chart-bar me-2"></i>Reports</a>
+                        </li>
+                        <li class="nav-item">
+                            <a class="nav-link" href="settings.php"><i class="fas fa-cog me-2"></i>Settings</a>
+                        </li>
+                    </ul>
+                    <div class="logout-container">
+                        <a href="logout.php" class="logout-btn">
+                            <i class="fas fa-sign-out-alt"></i>
+                            <span class="btn-text">Logout</span>
+                        </a>
+                    </div>
+                </div>
+            </div>
+            <!-- Main Content -->
+            <div class="col-md-9 col-lg-10 main-content">
+                <div class="p-4">
+        <div class="page-header d-flex justify-content-between align-items-center">
+            <h2 class="page-title">Manage User Queries</h2>
+            <div class="filter-container">
+                <select class="filter-select" onchange="window.location.href='?filter='+this.value">
+                    <option value="all" <?php echo $filter === 'all' ? 'selected' : ''; ?>>All Queries</option>
+                    <option value="pending" <?php echo $filter === 'pending' ? 'selected' : ''; ?>>Pending</option>
+                    <option value="resolved" <?php echo $filter === 'resolved' ? 'selected' : ''; ?>>Resolved</option>
+                </select>
+            </div>
+        </div>
+
+        
+
+        <!-- Stats Cards -->
+        <div class="stats-container">
+            <div class="stat-card">
+                <div class="stat-title">Total Queries</div>
+                <div class="stat-value"><?php echo count($queries); ?></div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-title">Pending Queries</div>
+                <div class="stat-value"><?php echo count(array_filter($queries, function($q) { return $q['status'] === 'Pending'; })); ?></div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-title">Resolved Queries</div>
+                <div class="stat-value"><?php echo count(array_filter($queries, function($q) { return $q['status'] === 'Resolved'; })); ?></div>
+            </div>
+        </div>
+
+        <!-- Staff Assignment Section -->
+        <div class="staff-assignment-section mb-4">
+            <div class="card">
+                <div class="card-body">
+                    <h5 class="card-title mb-3">
+                        <i class="fas fa-user-tie me-2"></i>Query Management Staff
+                    </h5>
+                    <?php
+                    // Get current assigned staff
+                    $stmt = $conn->prepare("SELECT s.staff_id, CONCAT(s.first_name, ' ', s.last_name) as first_name, l.email, sqm.assigned_at 
+                                          FROM staff_query_manager sqm 
+                                          JOIN tbl_staff s ON sqm.staff_id = s.staff_id 
+                                          JOIN tbl_login l ON s.login_id = l.login_id
+                                          WHERE sqm.is_active = 1 
+                                          ORDER BY sqm.assigned_at DESC LIMIT 1");
+                    $stmt->execute();
+                    $current_staff = $stmt->get_result()->fetch_assoc();
+                    
+                    // Get all staff members
+                    $stmt = $conn->prepare("SELECT s.login_id, s.staff_id, CONCAT(s.first_name, ' ', s.last_name) as first_name, l.email 
+                                          FROM tbl_staff s 
+                                          JOIN tbl_login l ON s.login_id = l.login_id 
+                                          WHERE s.status = 'accepted' AND l.is_active = 1");
+                    $stmt->execute();
+                    $all_staff = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
+                    
+                    // Debug: Print staff members found
+                    error_log("Number of staff members found: " . count($all_staff));
+                    foreach ($all_staff as $staff) {
+                        error_log("Staff member: login_id=" . $staff['login_id'] . ", staff_id=" . $staff['staff_id'] . ", name=" . $staff['first_name']);
+                    }
+                    ?>
+
+                    <div class="current-staff mb-3">
+                        <?php if ($current_staff): ?>
+                            <p class="mb-2"><strong>Currently Assigned:</strong></p>
+                            <div class="d-flex align-items-center justify-content-between">
+                                <div class="staff-info">
+                                    <span class="staff-name"><?php echo htmlspecialchars($current_staff['first_name']); ?></span>
+                                    <small class="text-muted d-block">
+                                        <i class="fas fa-envelope me-1"></i><?php echo htmlspecialchars($current_staff['email']); ?>
+                                    </small>
+                                    <small class="text-muted d-block">
+                                        <i class="fas fa-clock me-1"></i>Assigned since: <?php echo date('M d, Y H:i', strtotime($current_staff['assigned_at'])); ?>
+                                    </small>
+                                </div>
+                                <form action="assign_staff.php" method="POST" class="ms-3">
+                                    <input type="hidden" name="action" value="remove">
+                                    <input type="hidden" name="staff_id" value="<?php echo $current_staff['staff_id']; ?>">
+                                    <button type="submit" class="btn btn-danger remove-staff-btn">
+                                        <i class="fas fa-user-minus"></i> Remove Staff
+                                    </button>
+                                </form>
+                            </div>
+                        <?php else: ?>
+                            <p class="text-muted mb-2">No staff currently assigned to manage queries.</p>
+                        <?php endif; ?>
+                    </div>
+
+                    <form action="assign_staff.php" method="POST" class="staff-assignment-form">
+                        <div class="row align-items-end">
+                            <div class="col-md-8">
+                                <label for="staff_id" class="form-label">Assign New Staff Member</label>
+                                <select name="staff_id" id="staff_id" class="form-select" required>
+                                    <option value="">Select Staff Member</option>
+                                    <?php foreach ($all_staff as $staff): ?>
+                                        <option value="<?php echo $staff['login_id']; ?>"
+                                            <?php echo ($current_staff && $current_staff['staff_id'] == $staff['staff_id']) ? 'selected' : ''; ?>>
+                                            <?php echo htmlspecialchars($staff['first_name']); ?> (<?php echo htmlspecialchars($staff['email']); ?>)
+                                        </option>
+                                    <?php endforeach; ?>
+                                </select>
+                            </div>
+                            <div class="col-md-4">
+                                <input type="hidden" name="action" value="assign">
+                                <button type="submit" class="btn btn-primary w-100">
+                                    <i class="fas fa-user-plus me-2"></i>Assign Staff
+                                </button>
+                            </div>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+
+        <?php if (isset($_SESSION['success'])): ?>
+            <div class="alert alert-success alert-dismissible fade show" role="alert">
+                <?php 
+                echo $_SESSION['success'];
+                unset($_SESSION['success']);
+                ?>
+                <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+            </div>
+        <?php endif; ?>
+
+        <?php if (isset($_SESSION['error'])): ?>
+            <div class="alert alert-danger alert-dismissible fade show" role="alert">
+                <?php 
+                echo $_SESSION['error'];
+                unset($_SESSION['error']);
+                ?>
+                <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+            </div>
+        <?php endif; ?>
+
+        <?php if (empty($queries)): ?>
+            <div class="alert alert-info">
+                No queries found.
+            </div>
+        <?php else: ?>
+            <?php foreach ($queries as $query): ?>
+                <div class="query-card">
+                    <div class="query-header">
+                            <h5 class="query-title"><?php echo htmlspecialchars($query['subject']); ?></h5>
+                            <span class="status-badge <?php echo $query['status'] === 'Pending' ? 'status-pending' : 'status-resolved'; ?>">
+                                <i class="fas <?php echo $query['status'] === 'Pending' ? 'fa-clock' : 'fa-check-circle'; ?>"></i>
+                                <?php echo $query['status']; ?>
+                            </span>
+                        </div>
+                        <div class="query-meta">
+                            <div class="meta-item">
+                                <i class="fas fa-user"></i>
+                                <span><?php echo htmlspecialchars($query['name']); ?></span>
+                            </div>
+                            <div class="meta-item">
+                                <i class="fas fa-envelope"></i>
+                                <span><?php echo htmlspecialchars($query['email']); ?></span>
+                            </div>
+                            <div class="meta-item">
+                                <i class="fas fa-clock"></i>
+                                <span><?php echo date('M d, Y H:i', strtotime($query['created_at'])); ?></span>
+                            </div>
+                        </div>
+                                <div class="query-body">
+                        <div class="query-content">
+                            <p><?php echo nl2br(htmlspecialchars($query['message'])); ?></p>
+                        </div>
+                        <?php if ($query['status'] === 'Resolved'): ?>
+                                        <hr class="query-divider" />
+                            <div class="response-section">
+                                <h6><i class="fas fa-reply"></i>Response</h6>
+                                <p><?php echo nl2br(htmlspecialchars($query['response'])); ?></p>
+                                <small>
+                                    <i class="fas fa-clock"></i>
+                                    Responded on: <?php echo date('M d, Y H:i', strtotime($query['responded_at'])); ?>
+                                </small>
+                            </div>
+                        <?php else: ?>
+                                        <hr class="query-divider" />
+                            <form method="POST" action="send_response.php" class="response-form">
+                                <input type="hidden" name="query_id" value="<?php echo $query['query_id']; ?>">
+                                <div class="form-group mb-3">
+                                    <label for="response_<?php echo $query['query_id']; ?>" class="form-label">
+                                        <i class="fas fa-reply me-2"></i>Your Response
+                                    </label>
+                                    <textarea class="form-control" id="response_<?php echo $query['query_id']; ?>" 
+                                              name="response" rows="4" required 
+                                              placeholder="Type your response here..."></textarea>
+                                </div>
+                                <button type="submit" class="btn btn-primary">
+                                    <i class="fas fa-paper-plane"></i> Send Response
+                                </button>
+                            </form>
+                        <?php endif; ?>
+                    </div>
+                </div>
+            <?php endforeach; ?>
+        <?php endif; ?>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Bootstrap JS -->
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+    <script>
+        document.addEventListener('DOMContentLoaded', function() {
+            // Auto-remove alerts after 3 seconds
+            const alerts = document.querySelectorAll('.alert');
+            alerts.forEach(alert => {
+                setTimeout(() => {
+                    alert.classList.remove('show');
+                    setTimeout(() => {
+                        alert.remove();
+                    }, 300);
+                }, 3000);
+            });
+
+            // Handle remove staff confirmation
+            document.querySelectorAll('.remove-staff-btn').forEach(button => {
+                button.addEventListener('click', function(e) {
+                    e.preventDefault();
+                    const form = this.closest('form');
+                    
+                    Swal.fire({
+                        title: 'Are you sure?',
+                        text: "This staff member will be removed from query management.",
+                        icon: 'warning',
+                        showCancelButton: true,
+                        confirmButtonColor: '#dc3545',
+                        cancelButtonColor: '#6c757d',
+                        confirmButtonText: 'Yes, remove staff',
+                        cancelButtonText: 'Cancel'
+                    }).then((result) => {
+                        if (result.isConfirmed) {
+                            form.submit();
+                        }
+                    });
+                });
+            });
+
+            // Prune dropdown logic
+            const pruneLink = document.getElementById('pruneManagerLink');
+            const pruneDropdown = document.getElementById('pruneDropdownMenu');
+
+            if (pruneLink && pruneDropdown) {
+                pruneLink.addEventListener('click', function(e) {
+                    e.preventDefault();
+                    pruneDropdown.classList.toggle('show');
+                });
+
+                // Close dropdown when clicking outside
+                document.addEventListener('click', function(e) {
+                    if (!pruneLink.contains(e.target) && !pruneDropdown.contains(e.target)) {
+                        pruneDropdown.classList.remove('show');
+                    }
+                });
+            }
+
+            // Project dropdown logic
+            const projectParent = document.querySelector('.project-dropdown-parent');
+            const projectLink = document.getElementById('projectManagerLink');
+            const projectDropdown = document.getElementById('projectDropdownMenu');
+
+            if (projectParent && projectLink && projectDropdown) {
+                projectLink.addEventListener('click', function(e) {
+                    e.preventDefault();
+                    projectParent.classList.toggle('open');
+                    projectDropdown.classList.toggle('show');
+                });
+
+                document.addEventListener('click', function(e) {
+                    if (!projectParent.contains(e.target)) {
+                        projectParent.classList.remove('open');
+                        projectDropdown.classList.remove('show');
+                    }
+                });
+            }
+        });
+    </script>
+</body>
+</html>

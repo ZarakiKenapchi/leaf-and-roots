@@ -1,0 +1,9 @@
+{
+    "name": "leaf-and-roots/admin",
+    "description": "Leaf and Roots Admin System",
+    "require": {
+        "tecnickcom/tcpdf": "^6.6",
+        "mpdf/mpdf": "*",
+        "dompdf/dompdf": "*"
+    }
+}
