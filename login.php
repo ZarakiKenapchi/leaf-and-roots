@@ -99,7 +99,7 @@ function getLocationDetails($ip_address) {
             $location_info = sprintf(
                 '%s, %s (Lat: %s, Lon: %s, ISP: %s)',
                 $ip_info['city'] ?? 'Unknown City',
-                $ip_info['country'] ?? 'ginxUnknown Country',
+                $ip_info['country'] ?? 'Unknown Country',
                 $ip_info['loc'] ? explode(',', $ip_info['loc'])[0] : 'N/A', // Latitude
                 $ip_info['loc'] ? explode(',', $ip_info['loc'])[1] : 'N/A', // Longitude
                 $ip_info['org'] ?? 'Unknown ISP'
@@ -166,7 +166,7 @@ function sendSecurityAlert($email, $ip_address, $reason) {
     }
 }
 
-// Add this function after the existing functions
+// Function to log admin actions
 function logAdminAction($conn, $admin_id, $action_type, $table_name = null, $record_id = null, $action_details) {
     try {
         $stmt = $conn->prepare("INSERT INTO tbl_admin_log (admin_id, action_type, table_name, record_id, action_details) VALUES (?, ?, ?, ?, ?)");
@@ -179,8 +179,221 @@ function logAdminAction($conn, $admin_id, $action_type, $table_name = null, $rec
     }
 }
 
-// Modify the login logic to include logging
-if ($_SERVER['REQUEST_METHOD'] == 'POST') {
+// Function to generate login OTP (UPDATED: 1 minute expiry)
+function generateLoginOTP($conn, $admin_id) {
+    // Generate 6-digit OTP
+    $otp = str_pad(rand(0, 999999), 6, '0', STR_PAD_LEFT);
+    $expires_at = date('Y-m-d H:i:s', strtotime('+1 minute')); // OTP valid for 1 minute
+    
+    // Clear any existing OTPs for this admin
+    $clear_stmt = $conn->prepare("DELETE FROM admin_login_otp WHERE admin_id = ? AND used = FALSE");
+    $clear_stmt->bind_param("i", $admin_id);
+    $clear_stmt->execute();
+    $clear_stmt->close();
+    
+    // Insert new OTP
+    $insert_stmt = $conn->prepare("INSERT INTO admin_login_otp (admin_id, otp_code, expires_at, ip_address, user_agent) VALUES (?, ?, ?, ?, ?)");
+    $insert_stmt->bind_param("issss", $admin_id, $otp, $expires_at, $_SERVER['REMOTE_ADDR'], $_SERVER['HTTP_USER_AGENT']);
+    $insert_stmt->execute();
+    $insert_stmt->close();
+    
+    error_log("Generated login OTP for admin_id $admin_id: $otp (expires at: $expires_at)");
+    return $otp;
+}
+
+// Function to send login OTP email
+function sendLoginOTPEmail($email, $otp, $admin_name) {
+    error_log("Attempting to send login OTP email to: $email");
+    
+    $mail = new PHPMailer(true);
+    try {
+        $mail->SMTPDebug = 0;
+        $mail->Debugoutput = function($str, $level) {
+            error_log("PHPMailer Debug: $str");
+        };
+        
+        $mail->isSMTP();
+        $mail->Host = 'smtp.gmail.com';
+        $mail->SMTPAuth = true;
+        $mail->Username = 'leafandroots743@gmail.com';
+        $mail->Password = 'xvwo agbs leef czdj';
+        $mail->SMTPSecure = PHPMailer::ENCRYPTION_STARTTLS;
+        $mail->Port = 587;
+        $mail->Timeout = 30;
+        $mail->SMTPKeepAlive = true;
+
+        $mail->setFrom('leafandroots743@gmail.com', 'Leaf and Roots Admin');
+        $mail->addAddress($email);
+        $mail->addReplyTo('leafandroots743@gmail.com', 'Information');
+
+        $mail->isHTML(true);
+        $mail->Subject = 'Login Verification Code - Leaf and Roots';
+        $mail->Body = "
+            <div style='font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;'>
+                <h2 style='color: #00a859;'>Leaf and Roots Admin Login</h2>
+                <p>Hello <strong>$admin_name</strong>,</p>
+                <p>Your verification code for admin login is:</p>
+                <div style='background: #f8f9fa; padding: 20px; text-align: center; font-size: 32px; font-weight: bold; letter-spacing: 5px; color: #00a859; border-radius: 8px; margin: 20px 0;'>
+                    $otp
+                </div>
+                <p><strong style='color: #dc3545;'>This code will expire in 1 minute.</strong></p>
+                <p>If you didn't request this code, please ignore this email or contact support immediately as someone may be trying to access your account.</p>
+                <hr>
+                <p style='color: #666; font-size: 12px;'>This is an automated message from Leaf and Roots Admin System.</p>
+            </div>
+        ";
+        $mail->AltBody = "Your login verification code is: $otp. This code will expire in 1 minute. If you didn't request this, please contact support immediately as someone may be trying to access your account.";
+
+        error_log("Sending login OTP email with code: $otp");
+        $result = $mail->send();
+        error_log("Login OTP email sent successfully to: $email");
+        return true;
+    } catch (Exception $e) {
+        error_log("Login OTP email sending failed: " . $mail->ErrorInfo);
+        error_log("Exception details: " . $e->getMessage());
+        return false;
+    }
+}
+
+// Handle OTP verification for login
+if (isset($_POST['verify_otp'])) {
+    $entered_otp = implode("", $_POST['otp']);
+    
+    if (!isset($_SESSION['pending_admin_id']) || !isset($_SESSION['pending_login_id'])) {
+        $error = "Session expired. Please login again.";
+    } else {
+        $admin_id = $_SESSION['pending_admin_id'];
+        
+        // Validate OTP
+        $stmt = $conn->prepare("
+            SELECT otp_code, expires_at, used 
+            FROM admin_login_otp 
+            WHERE admin_id = ? AND used = FALSE 
+            ORDER BY created_at DESC 
+            LIMIT 1
+        ");
+        $stmt->bind_param("i", $admin_id);
+        $stmt->execute();
+        $result = $stmt->get_result();
+        
+        if ($result->num_rows === 1) {
+            $otp_data = $result->fetch_assoc();
+            
+            // Check if OTP is expired
+            if (strtotime($otp_data['expires_at']) < time()) {
+                $error = "Verification code has expired. Please login again.";
+                
+                // Send suspicious activity alert for expired OTP
+                sendSecurityAlert(
+                    $_SESSION['pending_email'],
+                    $_SERVER['REMOTE_ADDR'],
+                    'Expired OTP attempt'
+                );
+                
+                // Clear session and redirect
+                unset($_SESSION['pending_admin_id'], $_SESSION['pending_login_id'], 
+                      $_SESSION['pending_full_name'], $_SESSION['pending_email']);
+            } else if ($entered_otp === $otp_data['otp_code']) {
+                // Mark OTP as used
+                $update_stmt = $conn->prepare("UPDATE admin_login_otp SET used = TRUE WHERE admin_id = ? AND otp_code = ?");
+                $update_stmt->bind_param("is", $admin_id, $entered_otp);
+                $update_stmt->execute();
+                $update_stmt->close();
+                
+                // Set session variables for successful login
+                $_SESSION['login_id'] = $_SESSION['pending_login_id'];
+                $_SESSION['user_type'] = 'admin';
+                $_SESSION['admin_id'] = $admin_id;
+                $_SESSION['full_name'] = $_SESSION['pending_full_name'];
+                $_SESSION['admin_email'] = $_SESSION['pending_email'];
+                
+                // Update last login
+                $update_sql = "UPDATE tbl_login SET last_login = NOW() WHERE login_id = ?";
+                $update_stmt = $conn->prepare($update_sql);
+                $update_stmt->bind_param("i", $_SESSION['pending_login_id']);
+                $update_stmt->execute();
+                $update_stmt->close();
+                
+                // Log successful OTP verification
+                $location = getLocationDetails($_SERVER['REMOTE_ADDR']);
+                logAdminAction(
+                    $conn,
+                    $admin_id,
+                    'otp_verified',
+                    'tbl_login',
+                    $_SESSION['pending_login_id'],
+                    "OTP verified successfully for login from IP: {$_SERVER['REMOTE_ADDR']}, Location: {$location}"
+                );
+                
+                logAdminAction(
+                    $conn,
+                    $admin_id,
+                    'login_success',
+                    'tbl_login',
+                    $_SESSION['pending_login_id'],
+                    "Login successful with 2FA from IP: {$_SERVER['REMOTE_ADDR']}, Location: {$location}"
+                );
+                
+                // Clear pending session
+                unset($_SESSION['pending_admin_id'], $_SESSION['pending_login_id'], 
+                      $_SESSION['pending_full_name'], $_SESSION['pending_email']);
+                
+                header("Location: admindashboard.php");
+                exit();
+            } else {
+                $error = "Invalid verification code. Please try again.";
+                
+                // Log failed OTP attempt
+                logAdminAction(
+                    $conn,
+                    $admin_id,
+                    'login_failed',
+                    'tbl_login',
+                    $_SESSION['pending_login_id'],
+                    "Invalid OTP entered for login from IP: {$_SERVER['REMOTE_ADDR']}"
+                );
+                
+                // Send suspicious activity alert for invalid OTP
+                sendSecurityAlert(
+                    $_SESSION['pending_email'],
+                    $_SERVER['REMOTE_ADDR'],
+                    'Invalid OTP attempt'
+                );
+            }
+        } else {
+            $error = "No valid verification code found. Please login again.";
+            unset($_SESSION['pending_admin_id'], $_SESSION['pending_login_id'], 
+                  $_SESSION['pending_full_name'], $_SESSION['pending_email']);
+        }
+        
+        $stmt->close();
+    }
+}
+
+// Handle resend OTP
+if (isset($_POST['resend_otp'])) {
+    if (isset($_SESSION['pending_admin_id'])) {
+        $admin_id = $_SESSION['pending_admin_id'];
+        $email = $_SESSION['pending_email'];
+        $full_name = $_SESSION['pending_full_name'];
+        
+        // Generate new OTP
+        $otp = generateLoginOTP($conn, $admin_id);
+        
+        if (sendLoginOTPEmail($email, $otp, $full_name)) {
+            $_SESSION['success_message'] = "New verification code sent to your email.";
+            header("Location: login.php?otp_verification=1");
+            exit();
+        } else {
+            $error = "Failed to send verification code. Please try again.";
+        }
+    } else {
+        $error = "Session expired. Please login again.";
+    }
+}
+
+// Handle regular login form submission
+if ($_SERVER['REQUEST_METHOD'] == 'POST' && !isset($_POST['verify_otp']) && !isset($_POST['resend_otp'])) {
     $email = $conn->real_escape_string($_POST['email']);
     $password = $_POST['password'];
     
@@ -203,7 +416,21 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
                                 FROM tbl_admin 
                                 WHERE login_id = l.login_id)
                            ELSE NULL
-                       END as admin_id
+                       END as admin_id,
+                       CASE 
+                           WHEN l.user_type = 'admin' THEN 
+                               (SELECT full_name 
+                                FROM tbl_admin 
+                                WHERE login_id = l.login_id)
+                           ELSE NULL
+                       END as full_name,
+                       CASE 
+                           WHEN l.user_type = 'admin' THEN 
+                               (SELECT login_two_step_status 
+                                FROM admin_login_two_step 
+                                WHERE admin_id = (SELECT admin_id FROM tbl_admin WHERE login_id = l.login_id))
+                           ELSE NULL
+                       END as login_2fa_status
                FROM tbl_login l
                WHERE l.email = ?";
                
@@ -228,7 +455,7 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
                         logAdminAction(
                             $conn,
                             $user['admin_id'],
-                            'LOGIN_ATTEMPT',
+                            'login_attempt',
                             'tbl_login',
                             $user['login_id'],
                             'Failed login attempt: Account deactivated'
@@ -240,31 +467,70 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
                         }
                     }
                 } else if (password_verify($password, $user['password'])) {
-                    // Successful login
-                    $update_sql = "UPDATE tbl_login SET last_login = NOW() WHERE login_id = ?";
-                    $update_stmt = $conn->prepare($update_sql);
-                    
-                    if ($update_stmt === false) {
-                        $error = "Database error: " . $conn->error;
-                    } else {
-                        $update_stmt->bind_param("i", $user['login_id']);
-                        $update_stmt->execute();
+                    // Check if login 2FA is enabled for admin
+                    if ($user['user_type'] === 'admin' && $user['login_2fa_status'] === 'enabled') {
+                        // Generate and send OTP for login verification
+                        $otp = generateLoginOTP($conn, $user['admin_id']);
                         
-                        // Set session variables
+                        if (sendLoginOTPEmail($user['email'], $otp, $user['full_name'])) {
+                            // Store admin info in session for OTP verification
+                            $_SESSION['pending_admin_id'] = $user['admin_id'];
+                            $_SESSION['pending_login_id'] = $user['login_id'];
+                            $_SESSION['pending_full_name'] = $user['full_name'];
+                            $_SESSION['pending_email'] = $user['email'];
+                            
+                            // Log OTP sent event
+                            logAdminAction(
+                                $conn,
+                                $user['admin_id'],
+                                'otp_sent',
+                                'tbl_login',
+                                $user['login_id'],
+                                "OTP sent for login verification to " . $user['email']
+                            );
+                            
+                            // Redirect to OTP verification page
+                            header("Location: login.php?otp_verification=1");
+                            exit();
+                        } else {
+                            $error = "Failed to send verification code. Please try again.";
+                            
+                            // Log failed OTP send
+                            logAdminAction(
+                                $conn,
+                                $user['admin_id'],
+                                'login_failed',
+                                'tbl_login',
+                                $user['login_id'],
+                                'Failed to send OTP email'
+                            );
+                        }
+                    } else {
+                        // No login 2FA required, log in directly
                         $_SESSION['login_id'] = $user['login_id'];
                         $_SESSION['user_type'] = $user['user_type'];
                         
+                        // Update last login
+                        $update_sql = "UPDATE tbl_login SET last_login = NOW() WHERE login_id = ?";
+                        $update_stmt = $conn->prepare($update_sql);
+                        $update_stmt->bind_param("i", $user['login_id']);
+                        $update_stmt->execute();
+                        $update_stmt->close();
+                        
                         if ($user['user_type'] === 'admin') {
                             $_SESSION['admin_email'] = $user['email'];
+                            $_SESSION['admin_id'] = $user['admin_id'];
+                            $_SESSION['full_name'] = $user['full_name'];
                             $location = getLocationDetails($_SERVER['REMOTE_ADDR']);
                             logAdminAction(
                                 $conn,
                                 $user['admin_id'],
-                                'LOGIN_SUCCESS',
+                                'login_success',
                                 'tbl_login',
                                 $user['login_id'],
-                                "Successful login from IP: {$_SERVER['REMOTE_ADDR']}, Location: {$location}"
+                                "Direct login without 2FA from IP: {$_SERVER['REMOTE_ADDR']}, Location: {$location}"
                             );
+                            header("Location: admindashboard.php");
                         } elseif ($user['user_type'] === 'staff') {
                             // Get staff details
                             $staff_sql = "SELECT staff_id, first_name, last_name, phone_number 
@@ -281,15 +547,7 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
                                 $_SESSION['staff_email'] = $user['email'];
                                 $_SESSION['staff_phone'] = $staff_data['phone_number'];
                             }
-                        }
-                        
-                        // Redirect based on user type
-                        if ($user['user_type'] === 'admin') {
-                            header("Location: admindashboard.php");
-                        } elseif ($user['user_type'] === 'staff') {
                             header("Location: staffdashboard.php");
-                        } else {
-                            $error = "Unknown user role.";
                         }
                         exit();
                     }
@@ -301,7 +559,7 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
                         logAdminAction(
                             $conn,
                             $user['admin_id'],
-                            'LOGIN_FAILED',
+                            'login_failed',
                             'tbl_login',
                             $user['login_id'],
                             "Failed login attempt: Invalid password from IP: {$_SERVER['REMOTE_ADDR']}"
@@ -327,7 +585,10 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <meta name="theme-color" content="#1b4d3e">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <title>Login - Leaf and Roots</title>
     <!-- Bootstrap CSS -->
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
@@ -586,6 +847,50 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
             padding-left: 45px;
         }
 
+        /* OTP Verification Styles */
+        .otp-container {
+            background: #f8f9fa;
+            padding: 20px;
+            border-radius: 10px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.05);
+        }
+
+        .otp-inputs {
+            display: flex;
+            gap: 10px;
+            justify-content: center;
+            margin: 20px 0;
+        }
+
+        .otp-inputs input {
+            width: 50px;
+            height: 50px;
+            text-align: center;
+            font-size: 24px;
+            font-weight: bold;
+            border: 2px solid #e0e0e0;
+            border-radius: 10px;
+            transition: all 0.3s ease;
+        }
+
+        .otp-inputs input:focus {
+            border-color: var(--primary-color);
+            box-shadow: 0 0 0 3px rgba(27, 77, 62, 0.1);
+            outline: none;
+        }
+
+        .otp-inputs input.filled {
+            border-color: var(--primary-color);
+            background-color: rgba(27, 77, 62, 0.05);
+        }
+
+        .timer {
+            font-size: 14px;
+            color: #666;
+            text-align: center;
+            margin: 10px 0;
+        }
+
         @media (max-width: 576px) {
             .login-wrapper {
                 padding: 0 15px;
@@ -601,6 +906,12 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
             
             .login-body {
                 padding: 1.8rem 1.5rem;
+            }
+
+            .otp-inputs input {
+                width: 40px;
+                height: 40px;
+                font-size: 20px;
             }
         }
 
@@ -661,9 +972,109 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
             }
         }
 
+        /* Mobile-first responsive styles */
         @media (max-width: 575.98px) {
+            html {
+                font-size: 15px;
+            }
+            
             body {
                 padding: 10px;
+                min-height: 100vh;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                background-attachment: fixed;
+            }
+            
+            .login-wrapper {
+                width: 100%;
+                max-width: 100%;
+                margin: 0;
+                padding: 0 10px;
+            }
+            
+            .login-card {
+                border-radius: 12px;
+                margin: 0 auto;
+                max-width: 100%;
+            }
+            
+            .login-header {
+                padding: 1.8rem 1.2rem 1.5rem;
+            }
+            
+            .login-header img {
+                width: 70px;
+                height: 70px;
+                margin-bottom: 0.8rem;
+            }
+            
+            .login-header h4 {
+                font-size: 1.4rem;
+                margin-bottom: 0.3rem;
+            }
+            
+            .login-header p {
+                font-size: 0.9rem;
+            }
+            
+            .login-body {
+                padding: 1.5rem 1.2rem;
+            }
+            
+            .form-control {
+                height: 48px;
+                font-size: 1rem;
+                padding: 0.75rem 1rem 0.75rem 3rem;
+            }
+            
+            .input-group-text {
+                width: 40px;
+                font-size: 1rem;
+            }
+            
+            .password-toggle {
+                width: 40px;
+                font-size: 1rem;
+            }
+            
+            .btn-login {
+                height: 48px;
+                font-size: 1rem;
+                font-weight: 600;
+            }
+            
+            .form-label {
+                font-size: 0.9rem;
+            }
+            
+            .forgot-password {
+                font-size: 0.85rem;
+            }
+            
+            .login-footer {
+                padding: 1rem 0.5rem;
+                font-size: 0.82rem;
+            }
+            
+            .login-footer .btn {
+                padding: 0.5rem 0.8rem;
+                font-size: 0.82rem;
+                margin: 0.2rem;
+            }
+            
+            .alert {
+                margin-bottom: 1.2rem;
+                padding: 0.8rem 1rem;
+                font-size: 0.9rem;
+            }
+            
+            /* Ensure inputs are not zoomed on focus in iOS */
+            @supports (-webkit-touch-callout: none) {
+                input, textarea {
+                    font-size: 16px !important;
+                }
             }
 
             .login-wrapper {
@@ -804,14 +1215,34 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
 </head>
 <body>
     <div class="login-wrapper">
-        <div class="login-card">
+        <div class="login-card" style="max-width: 100%; width: 100%;">
             <div class="login-header">
                 <img src="logo.jpg" alt="Leaf and Roots Logo" class="mb-3">
-                <h4 class="mb-0">Welcome Back!</h4>
-                <p class="mb-0">Please login to your account</p>
+                <h4 class="mb-0">
+                    <?php if (isset($_GET['otp_verification'])): ?>
+                        Verify Identity
+                    <?php else: ?>
+                        Welcome Back!
+                    <?php endif; ?>
+                </h4>
+                <p class="mb-0">
+                    <?php if (isset($_GET['otp_verification'])): ?>
+                        Enter verification code
+                    <?php else: ?>
+                        Please login to your account
+                    <?php endif; ?>
+                </p>
             </div>
             
             <div class="login-body">
+                <?php if (isset($_SESSION['success_message'])): ?>
+                    <div class="alert alert-success alert-dismissible fade show" role="alert">
+                        <i class="fas fa-check-circle me-2"></i><?php echo $_SESSION['success_message']; ?>
+                        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+                    </div>
+                    <?php unset($_SESSION['success_message']); ?>
+                <?php endif; ?>
+
                 <?php if ($error): ?>
                     <div class="alert alert-danger alert-dismissible fade show" role="alert">
                         <i class="fas fa-exclamation-circle me-2"></i><?php echo $error; ?>
@@ -819,57 +1250,104 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
                     </div>
                 <?php endif; ?>
 
-                <form method="POST" action="" id="loginForm">
-                    <div class="mb-4">
-                        <label class="form-label">Email Address</label>
-                        <div class="input-group">
-                            <span class="input-group-text">
-                                <i class="fas fa-envelope"></i>
-                            </span>
-                            <input type="email" class="form-control" name="email" required 
-                                   placeholder="Enter your email" id="emailInput">
-                            <div class="validation-icon"></div>
-                        </div>
-                        <div class="invalid-feedback" id="emailError"></div>
+                <?php if (isset($_GET['otp_verification'])): ?>
+                    <!-- OTP Verification Form -->
+                    <div class="text-center mb-4">
+                        <p class="mb-1">We sent a verification code to:</p>
+                        <strong><?php echo htmlspecialchars($_SESSION['pending_email'] ?? ''); ?></strong>
+                        <p class="text-muted small mt-2">Enter the 6-digit code to continue</p>
                     </div>
-
-                    <div class="mb-4">
-                        <label class="form-label">Password</label>
-                        <div class="input-group">
-                            <span class="input-group-text">
-                                <i class="fas fa-lock"></i>
-                            </span>
-                            <input type="password" class="form-control" name="password" required 
-                                   placeholder="Enter your password" id="password">
-                            <span class="password-toggle" onclick="togglePassword()">
-                                <i class="fas fa-eye"></i>
-                            </span>
+                    
+                    <form method="POST" action="" id="otpForm">
+                        <div class="otp-container">
+                            <label class="form-label">Enter Verification Code</label>
+                            <div class="otp-inputs">
+                                <input type="text" name="otp[]" maxlength="1" inputmode="numeric" required autofocus>
+                                <input type="text" name="otp[]" maxlength="1" inputmode="numeric" required>
+                                <input type="text" name="otp[]" maxlength="1" inputmode="numeric" required>
+                                <input type="text" name="otp[]" maxlength="1" inputmode="numeric" required>
+                                <input type="text" name="otp[]" maxlength="1" inputmode="numeric" required>
+                                <input type="text" name="otp[]" maxlength="1" inputmode="numeric" required>
+                            </div>
+                            
+                            <div class="timer" id="timer">
+                                Code expires in: <span id="timeLeft">01:00</span>
+                            </div>
+                            
+                            <div class="mt-3 text-center">
+                                <button type="submit" name="verify_otp" class="btn btn-login mb-2">
+                                    <i class="fas fa-check-circle me-2"></i>Verify Code
+                                </button>
+                                
+                                <div class="text-center">
+                                    <form method="POST" action="" style="display: inline;">
+                                        <button type="submit" name="resend_otp" class="btn btn-link text-decoration-none">
+                                            <i class="fas fa-redo me-1"></i>Resend Code
+                                        </button>
+                                    </form>
+                                    <span class="mx-2">|</span>
+                                    <a href="login.php" class="text-decoration-none">
+                                        <i class="fas fa-arrow-left me-1"></i>Back to Login
+                                    </a>
+                                </div>
+                            </div>
                         </div>
-                    </div>
-
-                    <div class="d-flex justify-content-between align-items-center mb-4">
-                        <div class="form-check">
-                            <input type="checkbox" class="form-check-input" id="remember">
-                            <label class="form-check-label" for="remember">Remember me</label>
+                    </form>
+                <?php else: ?>
+                    <!-- Regular Login Form -->
+                    <form method="POST" action="" id="loginForm">
+                        <div class="mb-4">
+                            <label class="form-label">Email Address</label>
+                            <div class="input-group">
+                                <span class="input-group-text">
+                                    <i class="fas fa-envelope"></i>
+                                </span>
+                                <input type="email" class="form-control" name="email" required 
+                                       placeholder="Enter your email" id="emailInput">
+                                <div class="validation-icon"></div>
+                            </div>
+                            <div class="invalid-feedback" id="emailError"></div>
                         </div>
-                        <a href="forgot_password.php" class="forgot-password">Forgot Password?</a>
-                    </div>
 
-                    <button type="submit" class="btn btn-login btn-primary w-100 mb-2">
-                        <i class="fas fa-sign-in-alt me-2"></i>Login
-                    </button>
-                </form>
+                        <div class="mb-4">
+                            <label class="form-label">Password</label>
+                            <div class="input-group">
+                                <span class="input-group-text">
+                                    <i class="fas fa-lock"></i>
+                                </span>
+                                <input type="password" class="form-control" name="password" required 
+                                       placeholder="Enter your password" id="password">
+                                <span class="password-toggle" onclick="togglePassword()">
+                                    <i class="fas fa-eye"></i>
+                                </span>
+                            </div>
+                        </div>
+
+                        <div class="d-flex justify-content-between align-items-center mb-4">
+                            <div class="form-check">
+                                <input type="checkbox" class="form-check-input" id="remember">
+                                <label class="form-check-label" for="remember">Remember me</label>
+                            </div>
+                            <a href="forgot_password.php" class="forgot-password">Forgot Password?</a>
+                        </div>
+
+                        <button type="submit" class="btn btn-login btn-primary w-100 mb-2">
+                            <i class="fas fa-sign-in-alt me-2"></i>Login
+                        </button>
+                    </form>
+                <?php endif; ?>
             </div>
 
+            <?php if (!isset($_GET['otp_verification'])): ?>
             <div class="login-footer">
                 <div class="d-flex justify-content-center align-items-center mb-1">
                     <a href="homepage.php" class="btn btn-outline-primary btn-sm">
                         <i class="fas fa-home me-1"></i>Back to Homepage
                     </a>
-                    
                 </div>
                 <p class="mb-0">© 2025 Leaf and Roots. All rights reserved.</p>
             </div>
+            <?php endif; ?>
         </div>
     </div>
 
@@ -983,7 +1461,7 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
         });
 
         // Update form validation
-        document.getElementById('loginForm').addEventListener('submit', function(e) {
+        document.getElementById('loginForm')?.addEventListener('submit', function(e) {
             const email = emailInput.value.trim();
             const password = this.querySelector('input[name="password"]').value;
             
@@ -1002,6 +1480,170 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
                 return;
             }
         });
+
+        // OTP Input Handling with Auto-Advance - FIXED VERSION
+        <?php if (isset($_GET['otp_verification'])): ?>
+        document.addEventListener('DOMContentLoaded', function() {
+            const otpInputs = document.querySelectorAll('.otp-inputs input');
+            let timeLeft = 60; // 1 minute in seconds
+            
+            // Start timer - FIXED VERSION
+            const timer = setInterval(() => {
+                timeLeft--;
+                const minutes = Math.floor(timeLeft / 60);
+                const seconds = timeLeft % 60;
+                document.getElementById('timeLeft').textContent = 
+                    `${minutes.toString().padStart(2, '0')}:${seconds.toString().padStart(2, '0')}`;
+                
+                if (timeLeft <= 0) {
+                    clearInterval(timer);
+                    document.getElementById('timer').innerHTML = 
+                        '<span class="text-danger">Code expired. Please request a new one.</span>';
+                    otpInputs.forEach(input => input.disabled = true);
+                    
+                    // Disable verify button
+                    const verifyButton = document.querySelector('button[name="verify_otp"]');
+                    if (verifyButton) {
+                        verifyButton.disabled = true;
+                        verifyButton.innerHTML = '<i class="fas fa-times-circle me-2"></i>Code Expired';
+                        verifyButton.classList.remove('btn-login');
+                        verifyButton.classList.add('btn-danger');
+                    }
+                }
+            }, 1000);
+
+            // Focus the first input on load
+            otpInputs[0].focus();
+
+            // Enhanced OTP input handling with auto-advance - FIXED VERSION
+            otpInputs.forEach((input, index) => {
+                // Restrict to numbers only on keypress
+                input.addEventListener('keypress', function(e) {
+                    if (e.key < '0' || e.key > '9') {
+                        e.preventDefault();
+                    }
+                });
+
+                // Handle input and auto-advance - FIXED VERSION
+                input.addEventListener('input', function(e) {
+                    // Remove non-numeric characters
+                    this.value = this.value.replace(/[^0-9]/g, '');
+                    
+                    // Add filled class for styling
+                    if (this.value.length === 1) {
+                        this.classList.add('filled');
+                    } else {
+                        this.classList.remove('filled');
+                    }
+
+                    // Move to next input if a digit is entered - FIXED: This was the main issue
+                    if (this.value.length === 1 && index < otpInputs.length - 1) {
+                        setTimeout(() => {
+                            otpInputs[index + 1].focus();
+                        }, 10);
+                    }
+
+                    // Auto-submit if all fields filled
+                    if (index === otpInputs.length - 1 && this.value.length === 1) {
+                        const allFilled = Array.from(otpInputs).every(input => input.value.length === 1);
+                        if (allFilled) {
+                            // Small delay to ensure all inputs are filled
+                            setTimeout(() => {
+                                document.getElementById('otpForm').submit();
+                            }, 100);
+                        }
+                    }
+                });
+
+                // Handle backspace and move to previous - FIXED VERSION
+                input.addEventListener('keydown', function(e) {
+                    if (e.key === 'Backspace') {
+                        if (this.value === '' && index > 0) {
+                            // Move to previous input and clear it
+                            setTimeout(() => {
+                                otpInputs[index - 1].focus();
+                                otpInputs[index - 1].value = '';
+                                otpInputs[index - 1].classList.remove('filled');
+                            }, 10);
+                        } else if (this.value !== '') {
+                            // Clear current input but stay focused
+                            this.value = '';
+                            this.classList.remove('filled');
+                        }
+                    }
+                    
+                    // Handle arrow keys for navigation
+                    if (e.key === 'ArrowLeft' && index > 0) {
+                        otpInputs[index - 1].focus();
+                        e.preventDefault();
+                    }
+                    
+                    if (e.key === 'ArrowRight' && index < otpInputs.length - 1) {
+                        otpInputs[index + 1].focus();
+                        e.preventDefault();
+                    }
+                });
+
+                // Handle focus to select all text
+                input.addEventListener('focus', function() {
+                    this.select();
+                });
+
+                // Handle click to select all text
+                input.addEventListener('click', function() {
+                    this.select();
+                });
+            });
+
+            // Enhanced paste handling
+            document.querySelector('.otp-inputs').addEventListener('paste', function(e) {
+                e.preventDefault();
+                const pasteData = e.clipboardData.getData('text').replace(/[^0-9]/g, '').slice(0, 6);
+                
+                if (pasteData) {
+                    otpInputs.forEach((input, index) => {
+                        if (pasteData[index]) {
+                            input.value = pasteData[index];
+                            input.classList.add('filled');
+                        } else {
+                            input.value = '';
+                            input.classList.remove('filled');
+                        }
+                    });
+                    
+                    // Focus the next empty input or the last one if all filled
+                    const emptyIndex = Array.from(otpInputs).findIndex(input => input.value === '');
+                    if (emptyIndex !== -1) {
+                        otpInputs[emptyIndex].focus();
+                    } else {
+                        otpInputs[otpInputs.length - 1].focus();
+                    }
+                    
+                    // Auto-submit if all fields filled
+                    const allFilled = Array.from(otpInputs).every(input => input.value.length === 1);
+                    if (allFilled) {
+                        setTimeout(() => {
+                            document.getElementById('otpForm').submit();
+                        }, 100);
+                    }
+                }
+            });
+
+            // Prevent form submission on enter key in OTP fields
+            otpInputs.forEach(input => {
+                input.addEventListener('keydown', function(e) {
+                    if (e.key === 'Enter') {
+                        e.preventDefault();
+                        // Instead of submitting, try to auto-submit if all fields are filled
+                        const allFilled = Array.from(otpInputs).every(input => input.value.length === 1);
+                        if (allFilled) {
+                            document.getElementById('otpForm').submit();
+                        }
+                    }
+                });
+            });
+        });
+        <?php endif; ?>
     </script>
 </body>
 </html>

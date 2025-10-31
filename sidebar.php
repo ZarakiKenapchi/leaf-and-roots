@@ -40,6 +40,20 @@ if (isset($_SESSION['staff_id'])) {
     }
     $stmt_pic->close();
 
+    // Always fetch the latest staff name to reflect updates immediately
+    $stmt_name = $conn->prepare("SELECT CONCAT(first_name, ' ', last_name) AS staff_name FROM tbl_staff WHERE staff_id = ?");
+    $stmt_name->bind_param("i", $_SESSION['staff_id']);
+    $stmt_name->execute();
+    $result_name = $stmt_name->get_result();
+    if ($row_name = $result_name->fetch_assoc()) {
+        $fresh_name = trim($row_name['staff_name'] ?? '');
+        if ($fresh_name !== '') {
+            $_SESSION['staff_name'] = $fresh_name;
+            $staff_name = htmlspecialchars($fresh_name, ENT_QUOTES, 'UTF-8');
+        }
+    }
+    $stmt_name->close();
+
     // Check if the logged-in staff is assigned for query management
     $stmt = $conn->prepare("SELECT staff_id FROM staff_query_manager WHERE staff_id = ? AND is_active = 1");
     $stmt->bind_param("i", $_SESSION['staff_id']);
@@ -205,11 +219,21 @@ if (isset($_SESSION['staff_id'])) {
         cursor: pointer;
         text-decoration: none;
         justify-content: center;
+        margin-top: 0.75rem; /* add a bit of gap from previous items */
+    }
+    /* Ensure logout text and icon remain white */
+    .logout-btn,
+    .logout-btn i {
+        color: #ffffff !important;
     }
     .logout-btn:hover {
         background: linear-gradient(90deg, #d32f2f 0%, #e35d5b 100%);
         box-shadow: 0 4px 18px rgba(229, 57, 53, 0.18);
         transform: scale(1.04) translateY(-2px);
+    }
+    .logout-btn:hover,
+    .logout-btn:hover i {
+        color: #ffffff !important;
     }
     @keyframes pulse {
         0% { box-shadow: 0 0 0 0 rgba(229, 57, 53, 0.7); }
@@ -227,6 +251,11 @@ if (isset($_SESSION['staff_id'])) {
             position: static;
             box-shadow: none;
             padding: 1rem;
+        }
+        /* Place the hamburger at the end (right side) on mobile */
+        .sidebar-logo {
+            width: 100%;
+            justify-content: space-between;
         }
         .sidebar-nav {
             display: none;
@@ -248,6 +277,7 @@ if (isset($_SESSION['staff_id'])) {
             font-size: 1.5rem;
             cursor: pointer;
             color: var(--primary-color);
+            margin-left: auto;
         }
     }
     @media (min-width: 769px) {

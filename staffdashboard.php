@@ -7,25 +7,74 @@ if (!isset($_SESSION['staff_id'])) {
     exit();
 }
 
-// Fetch staff assignment status for query management
-$stmt = $conn->prepare("SELECT sqm.staff_id, sqm.assigned_at, sqm.is_active,
-                        CONCAT(s.first_name, ' ', s.last_name) as staff_name,
-                        l.email
-                        FROM staff_query_manager sqm 
-                        LEFT JOIN tbl_staff s ON sqm.staff_id = s.staff_id 
-                        LEFT JOIN tbl_login l ON s.login_id = l.login_id
-                        WHERE sqm.staff_id = ? AND sqm.is_active = 1");
+// Set staff name in session if not set
+if (!isset($_SESSION['staff_name'])) {
+    $stmt = $conn->prepare("SELECT CONCAT(first_name, ' ', last_name) as staff_name FROM tbl_staff WHERE staff_id = ?");
+    $stmt->bind_param("i", $_SESSION['staff_id']);
+    $stmt->execute();
+    $result = $stmt->get_result()->fetch_assoc();
+    $_SESSION['staff_name'] = $result['staff_name'] ?? 'Staff';
+    $stmt->close();
+}
+
+// Fetch assignment status
+$stmt = $conn->prepare("
+    SELECT sqm.staff_id, sqm.assigned_at, sqm.is_active,
+           CONCAT(s.first_name, ' ', s.last_name) AS staff_name,
+           l.email
+    FROM staff_query_manager sqm 
+    LEFT JOIN tbl_staff s ON sqm.staff_id = s.staff_id 
+    LEFT JOIN tbl_login l ON s.login_id = l.login_id
+    WHERE sqm.staff_id = ? AND sqm.is_active = 1
+");
 $stmt->bind_param("i", $_SESSION['staff_id']);
 $stmt->execute();
 $assignment = $stmt->get_result()->fetch_assoc();
 $stmt->close();
 
-// Fetch dynamic counts (replace with actual queries)
-$tasks_count = 0; // Placeholder: Query for pending tasks
-$messages_count = 0; // Placeholder: Query for unread messages
-$schedule_count = 0; // Placeholder: Query for today's schedule
-$alerts_count = 0; // Placeholder: Query for new alerts
-$activity_log = []; // Placeholder: Query for recent activity
+// Dynamic stats for Query Management
+$total_queries = 0;
+$pending_queries = 0;
+$resolved_today = 0;
+
+if ($assignment) {
+    // Total queries
+    $stmt = $conn->prepare("SELECT COUNT(*) AS cnt FROM user_queries");
+    $stmt->execute();
+    $stmt->bind_result($total_queries);
+    $stmt->fetch();
+    $stmt->close();
+
+    // Pending queries
+    $stmt = $conn->prepare("SELECT COUNT(*) AS cnt FROM user_queries WHERE status = 'Pending'");
+    $stmt->execute();
+    $stmt->bind_result($pending_queries);
+    $stmt->fetch();
+    $stmt->close();
+
+    // Resolved today
+    $stmt = $conn->prepare("SELECT COUNT(*) AS cnt FROM user_queries WHERE status = 'Resolved' AND DATE(responded_at) = CURDATE()");
+    $stmt->execute();
+    $stmt->bind_result($resolved_today);
+    $stmt->fetch();
+    $stmt->close();
+
+    // Fetch top 5 most recent pending queries
+    $pending_list = [];
+    $stmt = $conn->prepare("SELECT query_id, name, email, subject, created_at FROM user_queries WHERE status = 'Pending' ORDER BY created_at DESC LIMIT 5");
+    $stmt->execute();
+    $result = $stmt->get_result();
+    while ($row = $result->fetch_assoc()) {
+        $pending_list[] = $row;
+    }
+    $stmt->close();
+}
+
+$activity_log = [
+    ['activity' => 'Responded to customer query #1234', 'created_at' => '2025-10-29 10:30:00'],
+    ['activity' => 'Updated inventory for Product A', 'created_at' => '2025-10-29 09:15:00'],
+    ['activity' => 'Scheduled delivery for Order #567', 'created_at' => '2025-10-28 14:20:00'],
+];
 ?>
 
 <!DOCTYPE html>
@@ -34,58 +83,38 @@ $activity_log = []; // Placeholder: Query for recent activity
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Staff Dashboard - Leaf & Roots</title>
+
+    <!-- CDN -->
     <link href="https://cdn.jsdelivr.net/npm/tailwindcss@2.2.19/dist/tailwind.min.css" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
     <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://unpkg.com/aos@2.3.1/dist/aos.css">
+
     <style>
         :root {
-            --primary-color: #8B5E3C; /* Earthy Brown */
-            --secondary-color: #F5E9D4; /* Warm Cream */
-            --accent-color: #4A7043; /* Olive Green */
-            --highlight-color: #E3A857; /* Golden Amber */
+            --primary-color: #8B5E3C;
+            --secondary-color: #F5E9D4;
+            --accent-color: #4A7043;
+            --highlight-color: #E3A857;
         }
+
+        * {
+            box-sizing: border-box;
+        }
+
         html, body {
             height: 100%;
             margin: 0;
             padding: 0;
             overflow-x: hidden;
-        }
-        body {
             font-family: 'Nunito', sans-serif;
             background: var(--secondary-color);
-            min-height: 100vh;
-            margin: 0 !important;
-            padding: 0 !important;
         }
-        /* Reset margins for common elements */
-        h1, h2, h3, h4, h5, h6, p {
-            margin: 0;
-        }
-        .main-content {
-            margin-left: 260px;
-            padding: 1rem 2rem 2rem 2rem;
-            min-height: 100vh;
-            background: var(--secondary-color);
-            display: flex;
-            flex-direction: column;
-            justify-content: flex-start;
-        }
-        .main-content > *:first-child {
-            margin-top: 0 !important;
-        }
-        .main-content > *:last-child {
-            margin-bottom: 0 !important;
-        }
-        .welcome-card-wrapper {
-            margin-top: 0 !important;
-            padding-top: 0 !important;
-        }
+
+        /* Loading Overlay */
         .loading-overlay {
             position: fixed;
-            top: 0;
-            left: 0;
-            right: 0;
-            bottom: 0;
+            top: 0; left: 0; right: 0; bottom: 0;
             background: var(--primary-color);
             z-index: 9999;
             display: flex;
@@ -94,8 +123,7 @@ $activity_log = []; // Placeholder: Query for recent activity
             transition: opacity 0.4s ease;
         }
         .loading-spinner {
-            width: 40px;
-            height: 40px;
+            width: 40px; height: 40px;
             border: 4px solid var(--secondary-color);
             border-top-color: var(--highlight-color);
             border-radius: 50%;
@@ -104,16 +132,45 @@ $activity_log = []; // Placeholder: Query for recent activity
         @keyframes spin {
             to { transform: rotate(360deg); }
         }
+
+        /* (Using shared sidebar.php for navbar/responsive behavior) */
+
+        /* Main Content */
+        .main-content {
+            margin-left: 260px;
+            padding: 1.5rem 2rem 2rem;
+            min-height: 100vh;
+            background: var(--secondary-color);
+            transition: margin-left 0.3s ease;
+        }
+
+        /* MOBILE: No margin */
+        @media (max-width: 768px) {
+            .main-content {
+                margin-left: 0;
+                padding: 1rem;
+                padding-top: 70px;
+            }
+            /* Ensure AOS-animated elements are visible on mobile */
+            [data-aos] {
+                opacity: 1 !important;
+                transform: none !important;
+            }
+        }
+
+        /* Cards */
         .card {
             background: #fff;
             border-radius: 1rem;
-            box-shadow: 5px 5px 15px rgba(0, 0, 0, 0.1), -5px -5px 15px rgba(255, 255, 255, 0.8);
-            transition: transform 0.3s ease, box-shadow 0.3s ease;
+            box-shadow: 5px 5px 15px rgba(0,0,0,0.1), -5px -5px 15px rgba(255,255,255,0.8);
+            transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+            overflow: hidden;
         }
         .card:hover {
-            transform: translateY(-3px);
-            box-shadow: 8px 8px 20px rgba(0, 0, 0, 0.12), -8px -8px 20px rgba(255, 255, 255, 0.9);
+            transform: translateY(-4px);
+            box-shadow: 8px 8px 25px rgba(0,0,0,0.15), -8px -8px 25px rgba(255,255,255,0.9);
         }
+
         .welcome-card {
             background: linear-gradient(135deg, var(--primary-color), var(--accent-color));
             color: #fff;
@@ -124,184 +181,240 @@ $activity_log = []; // Placeholder: Query for recent activity
         .welcome-card::before {
             content: '';
             position: absolute;
-            top: 0;
-            left: 0;
-            right: 0;
-            bottom: 0;
-            background: url('data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><path d="M20 20c2-2 5-2 7 0l5 5 5-5c2-2 5-2 7 0s2 5 0 7l-5 5 5 5c2 2 2 5 0 7s-5 2-7 0l-5-5-5 5c-2 2-5 2-7 0s-2-5 0-7l5-5-5-5c-2-2-2-5 0-7z" fill="rgba(255,255,255,0.1)"/></svg>');
-            background-size: 50px 50px;
-            opacity: 0.15;
+            inset: 0;
+            background-image: 
+                radial-gradient(circle at 20% 50%, rgba(255,255,255,0.1) 0%, transparent 50%),
+                radial-gradient(circle at 80% 20%, rgba(255,255,255,0.05) 0%, transparent 50%),
+                radial-gradient(circle at 40% 80%, rgba(255,255,255,0.08) 0%, transparent 50%);
+            pointer-events: none;
         }
+
         .icon-wrapper {
-            width: 48px;
-            height: 48px;
+            width: 48px; height: 48px;
             border-radius: 0.75rem;
             display: flex;
             align-items: center;
             justify-content: center;
             background: var(--accent-color);
-            transition: transform 0.3s ease;
+            transition: all 0.4s ease;
+            flex-shrink: 0;
         }
-        .icon-wrapper i {
-            font-size: 1.4rem;
-            color: #fff;
+        .icon-wrapper i { font-size: 1.4rem; color: #fff; }
+        .card:hover .icon-wrapper { 
+            transform: rotate(360deg) scale(1.1);
+            box-shadow: 0 4px 15px rgba(74, 112, 67, 0.4);
         }
-        .card:hover .icon-wrapper {
-            transform: rotate(360deg);
-        }
+
+        /* Action Buttons */
         .action-btn {
+            display: block;
+            width: 100%;
+            padding: 0.875rem 1.25rem;
+            text-align: center;
+            background: var(--highlight-color);
+            color: white;
+            font-weight: 600;
+            font-size: 0.95rem;
+            border-radius: 0.75rem;
             transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-            border-radius: 0.5rem;
             position: relative;
             overflow: hidden;
+            text-decoration: none;
         }
         .action-btn:hover {
-            background: #f5c16c !important;
-            color: #fff;
-            transform: scale(1.04) translateY(-2px);
-            box-shadow: 0 6px 24px rgba(227, 168, 87, 0.25);
+            background: #f5c16c;
+            transform: translateY(-2px) scale(1.02);
+            box-shadow: 0 8px 25px rgba(227, 168, 87, 0.3);
+            color: white !important;
+        }
+        .action-btn:active { 
+            transform: scale(0.98);
+            animation: pulse 0.3s ease;
         }
         @keyframes pulse {
             0% { box-shadow: 0 0 0 0 rgba(227, 168, 87, 0.7); }
-            70% { box-shadow: 0 0 0 10px rgba(227, 168, 87, 0); }
+            70% { box-shadow: 0 0 0 12px rgba(227, 168, 87, 0); }
             100% { box-shadow: 0 0 0 0 rgba(227, 168, 87, 0); }
         }
-        .action-btn:active {
-            animation: pulse 0.4s;
-            transform: scale(0.97);
-        }
+
+        /* Activity Items */
         .activity-item {
-            border-radius: 0.5rem;
-            padding: 0.75rem;
+            border-radius: 0.75rem;
+            padding: 1rem;
             transition: all 0.3s ease;
+            border: 1px solid transparent;
         }
         .activity-item:hover {
             background: var(--secondary-color);
-            transform: translateX(3px);
+            transform: translateX(4px);
+            border-color: rgba(139, 94, 60, 0.1);
         }
+
         .badge {
-            padding: 0.3rem 0.6rem;
-            border-radius: 0.75rem;
+            padding: 0.375rem 0.75rem;
+            border-radius: 1rem;
             font-size: 0.75rem;
             font-weight: 600;
+            background: var(--accent-color);
+            color: white;
         }
-        @media (max-width: 768px) {
-            .main-content {
-                margin-left: 0;
-                padding: 1rem;
+
+        /* (Sidebar overlay removed; handled by shared sidebar) */
+
+        /* Responsive Adjustments */
+        @media (max-width: 640px) {
+            .main-content { 
+                padding: 0.75rem; 
+                padding-top: 70px; 
             }
+            .p-6 { padding: 1.25rem !important; }
+            .p-4 { padding: 1rem !important; }
+            .text-3xl { font-size: 1.875rem !important; }
+            .text-2xl { font-size: 1.5rem !important; }
+            .action-btn { 
+                padding: 0.75rem 1rem; 
+                font-size: 0.9rem; 
+            }
+            .grid-cols-4 { grid-template-columns: repeat(2, 1fr) !important; }
         }
-        .quick-actions-card {
-            background: #fff !important;
-            color: inherit !important;
-            border: none;
-            box-shadow: 5px 5px 15px rgba(0, 0, 0, 0.1), -5px -5px 15px rgba(255, 255, 255, 0.8);
-        }
+
+        /* Sidebar link styles are defined in sidebar.php; avoid overriding them here. */
     </style>
 </head>
 <body>
+
     <!-- Loading Overlay -->
-    <div class="loading-overlay">
+    <div class="loading-overlay" id="loadingOverlay">
         <div class="loading-spinner"></div>
     </div>
 
-    <!-- Sidebar -->
     <?php include 'sidebar.php'; ?>
 
     <!-- Main Content -->
     <div class="main-content">
+
         <!-- Welcome Card -->
-        <div class="welcome-card-wrapper mb-6">
-            <div class="card welcome-card" data-aos="zoom-in">
-                <div class="p-6 relative">
-                    <h2 class="text-2xl font-bold tracking-tight">Welcome, <?php echo htmlspecialchars($_SESSION['staff_name']); ?>! 🌿</h2>
-                    <p class="text-gray-100">Manage your tasks and queries with ease</p>
+        <div class="mb-8">
+            <div class="card welcome-card p-8" data-aos="zoom-in">
+                <div class="relative z-10">
+                    <h1 class="text-3xl md:text-4xl font-bold tracking-tight mb-3">
+                        Welcome back, <?php echo htmlspecialchars($_SESSION['staff_name']); ?>!
+                    </h1>
+                    <p class="text-xl text-gray-100 opacity-90">Manage your tasks and queries with ease</p>
                 </div>
+                <?php if ($assignment): ?>
+                <div class="card mt-6" data-aos="fade-up">
+                    <div class="p-8">
+                        <h3 class="text-2xl font-bold text-gray-800 mb-6 flex items-center">
+                            <i class="fas fa-inbox mr-3 text-[var(--accent-color)]"></i>
+                            Pending Queries (Top 5)
+                        </h3>
+                        <?php if (empty($pending_list)): ?>
+                            <div class="text-center py-8">
+                                <i class="fas fa-check-circle text-5xl text-green-400 mb-3"></i>
+                                <p class="text-gray-600">No pending queries. Great job!</p>
+                            </div>
+                        <?php else: ?>
+                            <div class="divide-y divide-gray-100">
+                                <?php foreach ($pending_list as $q): ?>
+                                    <div class="py-4 flex items-start justify-between">
+                                        <div class="pr-4">
+                                            <div class="font-semibold text-gray-800 mb-1"><?php echo htmlspecialchars($q['subject']); ?></div>
+                                            <div class="text-sm text-gray-500 flex flex-wrap gap-4">
+                                                <span><i class="fas fa-user mr-1"></i><?php echo htmlspecialchars($q['name']); ?></span>
+                                                <span><i class="fas fa-envelope mr-1"></i><?php echo htmlspecialchars($q['email']); ?></span>
+                                                <span><i class="fas fa-clock mr-1"></i><?php echo date('M d, Y H:i', strtotime($q['created_at'])); ?></span>
+                                            </div>
+                                        </div>
+                                        <a href="queries.php?filter=pending" class="text-[var(--accent-color)] font-semibold hover:underline whitespace-nowrap">
+                                            Manage
+                                            <i class="fas fa-arrow-right ml-1"></i>
+                                        </a>
+                                    </div>
+                                <?php endforeach; ?>
+                            </div>
+                        <?php endif; ?>
+                    </div>
+                </div>
+                <?php endif; ?>
             </div>
         </div>
 
         <!-- Assignment Status -->
-        <div class="mb-6">
-            <div class="card" data-aos="fade-right">
-                <div class="p-6">
-                    <h3 class="text-lg font-semibold text-gray-800 mb-3 flex items-center">
-                        <i class="fas fa-user-tie mr-2 text-[var(--accent-color)]"></i>Query Management
-                    </h3>
-                    <?php if ($assignment): ?>
-                        <div class="p-4 rounded-lg bg-[var(--secondary-color)]">
-                            <p class="font-medium text-gray-800">Assigned to Query Management</p>
-                            <p class="text-sm text-gray-600"><i class="fas fa-envelope mr-2"></i><?php echo htmlspecialchars($assignment['email'] ?? 'N/A'); ?></p>
-                            <p class="text-sm text-gray-600"><i class="fas fa-clock mr-2"></i>Assigned since: <?php echo isset($assignment['assigned_at']) ? date('M d, Y H:i', strtotime($assignment['assigned_at'])) : 'N/A'; ?></p>
+        <div class="mb-8" data-aos="fade-right">
+            <div class="card p-8">
+                <h3 class="text-xl font-bold text-gray-800 mb-6 flex items-center">
+                    <i class="fas fa-user-tie mr-3 text-[var(--accent-color)] text-2xl"></i>
+                    Query Management Status
+                </h3>
+                <?php if ($assignment): ?>
+                    <div class="p-6 rounded-2xl bg-[var(--secondary-color)] border border-[var(--accent-color)]/10">
+                        <div class="flex items-center justify-between mb-4">
+                            <span class="text-2xl font-bold text-[var(--primary-color)]">✅ Active</span>
+                            <span class="badge bg-[var(--accent-color)]">Assigned</span>
                         </div>
-                    <?php else: ?>
-                        <p class="text-sm text-gray-600">You are not currently assigned to query management.</p>
-                    <?php endif; ?>
-                </div>
+                        <p class="text-sm text-gray-600 mb-2"><i class="fas fa-envelope mr-2"></i><?php echo htmlspecialchars($assignment['email'] ?? 'N/A'); ?></p>
+                        <p class="text-sm text-gray-600"><i class="fas fa-clock mr-2"></i>
+                            Assigned: <?php echo isset($assignment['assigned_at']) ? date('M d, Y • H:i', strtotime($assignment['assigned_at'])) : 'N/A'; ?>
+                        </p>
+                    </div>
+                <?php else: ?>
+                    <div class="text-center py-12">
+                        <i class="fas fa-user-clock text-5xl text-gray-300 mb-4"></i>
+                        <p class="text-lg text-gray-600 mb-2">Not assigned to Query Management</p>
+                        <p class="text-sm text-gray-500">You'll be notified when assigned</p>
+                    </div>
+                <?php endif; ?>
             </div>
         </div>
 
-        <!-- Stats Cards -->
-        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
-            <div class="card" data-aos="fade-up" data-aos-delay="100">
-                <div class="p-4 text-center">
-                    <div class="icon-wrapper mx-auto">
-                        <i class="fas fa-tasks"></i>
-                    </div>
-                    <h3 class="text-base font-semibold text-gray-800 mt-2">Tasks</h3>
-                    <p class="text-3xl font-bold text-[var(--primary-color)]"><?php echo $tasks_count; ?></p>
-                    <p class="text-sm text-gray-500">Pending</p>
-                </div>
+        <!-- Stats Grid -->
+        <?php if ($assignment): ?>
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-6 mb-8" data-aos="fade-up">
+            <div class="card p-6 text-center">
+                <div class="icon-wrapper mx-auto mb-4"><i class="fas fa-hourglass-half"></i></div>
+                <h3 class="text-lg font-semibold text-gray-800 mb-2">Pending Queries</h3>
+                <p class="text-4xl font-bold text-[var(--primary-color)] mb-1"><?php echo (int)$pending_queries; ?></p>
+                <p class="text-sm text-gray-500">Awaiting response</p>
             </div>
-            <div class="card" data-aos="fade-up" data-aos-delay="200">
-                <div class="p-4 text-center">
-                    <div class="icon-wrapper mx-auto">
-                        <i class="fas fa-envelope"></i>
-                    </div>
-                    <h3 class="text-base font-semibold text-gray-800 mt-2">Messages</h3>
-                    <p class="text-3xl font-bold text-[var(--primary-color)]"><?php echo $messages_count; ?></p>
-                    <p class="text-sm text-gray-500">Unread</p>
-                </div>
+            <div class="card p-6 text-center">
+                <div class="icon-wrapper mx-auto mb-4"><i class="fas fa-check-circle"></i></div>
+                <h3 class="text-lg font-semibold text-gray-800 mb-2">Resolved Today</h3>
+                <p class="text-4xl font-bold text-[var(--primary-color)] mb-1"><?php echo (int)$resolved_today; ?></p>
+                <p class="text-sm text-gray-500">Completed</p>
             </div>
-            <div class="card" data-aos="fade-up" data-aos-delay="300">
-                <div class="p-4 text-center">
-                    <div class="icon-wrapper mx-auto">
-                        <i class="fas fa-calendar-check"></i>
-                    </div>
-                    <h3 class="text-base font-semibold text-gray-800 mt-2">Schedule</h3>
-                    <p class="text-3xl font-bold text-[var(--primary-color)]"><?php echo $schedule_count; ?></p>
-                    <p class="text-sm text-gray-500">Today</p>
-                </div>
-            </div>
-            <div class="card" data-aos="fade-up" data-aos-delay="400">
-                <div class="p-4 text-center">
-                    <div class="icon-wrapper mx-auto">
-                        <i class="fas fa-bell"></i>
-                    </div>
-                    <h3 class="text-base font-semibold text-gray-800 mt-2">Alerts</h3>
-                    <p class="text-3xl font-bold text-[var(--primary-color)]"><?php echo $alerts_count; ?></p>
-                    <p class="text-sm text-gray-500">New</p>
-                </div>
+            <div class="card p-6 text-center">
+                <div class="icon-wrapper mx-auto mb-4"><i class="fas fa-inbox"></i></div>
+                <h3 class="text-lg font-semibold text-gray-800 mb-2">Total Queries</h3>
+                <p class="text-4xl font-bold text-[var(--primary-color)] mb-1"><?php echo (int)$total_queries; ?></p>
+                <p class="text-sm text-gray-500">All time</p>
             </div>
         </div>
+        <?php endif; ?>
 
-        <!-- Activity and Quick Actions -->
-        <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
-            <!-- Recent Activity -->
+        <!-- Activity + Quick Actions -->
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
             <div class="lg:col-span-2">
                 <div class="card" data-aos="fade-left">
-                    <div class="p-6">
-                        <h3 class="text-lg font-semibold text-gray-800 mb-3">Recent Activity</h3>
-                        <div class="space-y-2">
+                    <div class="p-8">
+                        <h3 class="text-2xl font-bold text-gray-800 mb-6 flex items-center">
+                            <i class="fas fa-history mr-3 text-[var(--accent-color)]"></i>
+                            Recent Activity
+                        </h3>
+                        <div class="space-y-3">
                             <?php if (empty($activity_log)): ?>
-                                <p class="text-sm text-gray-500">No recent activity to display.</p>
+                                <div class="text-center py-12">
+                                    <i class="fas fa-clock text-6xl text-gray-200 mb-4"></i>
+                                    <p class="text-gray-500">No recent activity</p>
+                                </div>
                             <?php else: ?>
                                 <?php foreach ($activity_log as $activity): ?>
-                                    <div class="activity-item flex justify-between items-center p-3">
-                                        <div>
-                                            <p class="text-sm font-medium text-gray-800"><?php echo htmlspecialchars($activity['activity']); ?></p>
-                                            <p class="text-xs text-gray-500"><?php echo date('M d, Y H:i', strtotime($activity['created_at'])); ?></p>
+                                    <div class="activity-item flex justify-between items-start">
+                                        <div class="flex-1">
+                                            <p class="font-semibold text-gray-800 mb-1"><?php echo htmlspecialchars($activity['activity']); ?></p>
+                                            <p class="text-xs text-gray-500"><?php echo date('M d, Y • H:i', strtotime($activity['created_at'])); ?></p>
                                         </div>
-                                        <span class="badge bg-[var(--accent-color)] text-white">Recent</span>
+                                        <span class="badge ml-4 flex-shrink-0">Recent</span>
                                     </div>
                                 <?php endforeach; ?>
                             <?php endif; ?>
@@ -310,54 +423,47 @@ $activity_log = []; // Placeholder: Query for recent activity
                 </div>
             </div>
 
-            <!-- Quick Actions -->
-            <div class="card quick-actions-card" data-aos="fade-right">
-                <div class="p-6">
-                    <h3 class="text-lg font-semibold mb-3" style="color:var(--accent-color);">Quick Actions</h3>
-                    <div class="space-y-2">
-                        <a href="inventory.php" class="action-btn block w-full px-4 py-2 text-white text-center" style="background: #E3A857;">Inventory</a>
-                        <a href="queries.php" class="action-btn block w-full px-4 py-2 text-white text-center" style="background: #E3A857;">Queries</a>
-                        <a href="schedule.php" class="action-btn block w-full px-4 py-2 text-white text-center" style="background: #E3A857;">Schedule</a>
-                        <a href="tasks.php" class="action-btn block w-full px-4 py-2 text-white text-center" style="background: #E3A857;">Tasks</a>
+            <div class="card" data-aos="fade-right">
+                <div class="p-8">
+                    <h3 class="text-2xl font-bold mb-6 flex items-center text-[var(--accent-color)]">
+                        <i class="fas fa-bolt mr-3"></i>
+                        Quick Actions
+                    </h3>
+                    <div class="space-y-3">
+                        <a href="blog_add_staff.php" class="action-btn">
+                            <i class="fas fa-box mr-2"></i>Blog
+                        </a>
+                        <a href="queries.php" class="action-btn">
+                            <i class="fas fa-comments mr-2"></i>Queries
+                        </a>
+                        <a href="staff_settings.php" class="action-btn">
+                            <i class="fas fa-user mr-2"></i>Profile
+                        </a>
                     </div>
                 </div>
             </div>
         </div>
     </div>
 
+    <!-- Scripts -->
     <script src="https://unpkg.com/aos@2.3.1/dist/aos.js"></script>
     <script>
-        AOS.init({
-            duration: 500,
-            easing: 'ease-in-out',
-            once: true,
-            offset: 0
+        // Initialize AOS
+        AOS.init({ 
+            duration: 800, 
+            easing: 'ease-out-cubic', 
+            once: true, 
+            offset: 50 
         });
 
-        window.addEventListener('load', function() {
-            const loadingOverlay = document.querySelector('.loading-overlay');
-            loadingOverlay.style.opacity = '0';
-            setTimeout(() => {
-                loadingOverlay.style.display = 'none';
-            }, 400);
-
-            // Hamburger menu toggle for mobile
-            const hamburger = document.querySelector('.hamburger');
-            const sidebarNav = document.querySelector('.sidebar-nav');
-            if (hamburger && sidebarNav) {
-                hamburger.addEventListener('click', () => {
-                    sidebarNav.classList.toggle('active');
-                });
+        document.addEventListener('DOMContentLoaded', function () {
+            const loadingOverlay = document.getElementById('loadingOverlay');
+            if (loadingOverlay) {
+                loadingOverlay.style.opacity = '0';
+                setTimeout(() => {
+                    loadingOverlay.style.display = 'none';
+                }, 400);
             }
-        });
-
-        document.querySelectorAll('a[href^="#"]').forEach(anchor => {
-            anchor.addEventListener('click', function(e) {
-                e.preventDefault();
-                document.querySelector(this.getAttribute('href')).scrollIntoView({
-                    behavior: 'smooth'
-                });
-            });
         });
     </script>
 </body>

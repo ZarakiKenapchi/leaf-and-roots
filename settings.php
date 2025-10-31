@@ -43,7 +43,7 @@
     $actual_admin_id = $admin_details['admin_id'];
     error_log("Actual admin_id: $actual_admin_id");
 
-    // Check if 2FA is enabled for this admin
+    // Check if password change 2FA is enabled for this admin
     $two_step_enabled = false;
     $check_2fa_stmt = $conn->prepare("SELECT two_step_status FROM admin_two_step_settings WHERE admin_id = ?");
     $check_2fa_stmt->bind_param("i", $actual_admin_id);
@@ -53,6 +53,17 @@
         $two_step_enabled = ($row['two_step_status'] === 'enabled');
     }
     $check_2fa_stmt->close();
+
+    // Check if login 2FA is enabled for this admin (UPDATED - ONLY STATUS FIELD)
+    $login_two_step_enabled = false;
+    $check_login_2fa_stmt = $conn->prepare("SELECT login_two_step_status FROM admin_login_two_step WHERE admin_id = ?");
+    $check_login_2fa_stmt->bind_param("i", $actual_admin_id);
+    $check_login_2fa_stmt->execute();
+    $login_two_step_result = $check_login_2fa_stmt->get_result();
+    if ($row = $login_two_step_result->fetch_assoc()) {
+        $login_two_step_enabled = ($row['login_two_step_status'] === 'enabled');
+    }
+    $check_login_2fa_stmt->close();
 
     // Check if security alerts are enabled for this admin
     $alerts_enabled = false;
@@ -76,7 +87,7 @@
     }
     $check_query_stmt->close();
 
-    // Handle 2FA toggle
+    // Handle password change 2FA toggle
     if (isset($_POST['toggle_2fa'])) {
         $enable = $_POST['enable'] === 'true';
         $admin_name = $admin_details['full_name'];
@@ -96,6 +107,10 @@
             if ($update_stmt->execute()) {
                 $_SESSION['success_message'] = "Two-factor authentication " . ($enable ? "enabled" : "disabled") . " successfully for $admin_name!";
                 $two_step_enabled = $enable;
+                
+                // Log the security setting change
+                logAdminActivity($conn, $actual_admin_id, 'security_update', 'admin_two_step_settings', $actual_admin_id, 
+                    "Password Change 2FA " . ($enable ? "enabled" : "disabled") . " for admin: $admin_name");
             } else {
                 $_SESSION['error_message'] = "Error updating two-factor authentication status.";
                 error_log("Error updating 2FA status: " . $update_stmt->error);
@@ -108,9 +123,64 @@
             if ($insert_stmt->execute()) {
                 $_SESSION['success_message'] = "Two-factor authentication " . ($enable ? "enabled" : "disabled") . " successfully for $admin_name!";
                 $two_step_enabled = $enable;
+                
+                // Log the security setting change
+                logAdminActivity($conn, $actual_admin_id, 'security_update', 'admin_two_step_settings', $actual_admin_id, 
+                    "Password Change 2FA " . ($enable ? "enabled" : "disabled") . " for admin: $admin_name");
             } else {
                 $_SESSION['error_message'] = "Error setting up two-factor authentication.";
                 error_log("Error inserting 2FA status: " . $insert_stmt->error);
+            }
+            $insert_stmt->close();
+        }
+        
+        header("Location: settings.php");
+        exit();
+    }
+
+    // Handle login 2FA toggle (UPDATED - ONLY STATUS FIELD)
+    if (isset($_POST['toggle_login_2fa'])) {
+        $enable = $_POST['enable'] === 'true';
+        $admin_name = $admin_details['full_name'];
+        $status = $enable ? 'enabled' : 'disabled';
+        
+        // Check if record exists
+        $check_exists = $conn->prepare("SELECT admin_id FROM admin_login_two_step WHERE admin_id = ?");
+        $check_exists->bind_param("i", $actual_admin_id);
+        $check_exists->execute();
+        $exists = $check_exists->get_result()->num_rows > 0;
+        $check_exists->close();
+        
+        if ($exists) {
+            // Update existing record (ONLY STATUS FIELD)
+            $update_stmt = $conn->prepare("UPDATE admin_login_two_step SET login_two_step_status = ?, admin_name = ?, last_updated = CURRENT_TIMESTAMP WHERE admin_id = ?");
+            $update_stmt->bind_param("ssi", $status, $admin_name, $actual_admin_id);
+            if ($update_stmt->execute()) {
+                $_SESSION['success_message'] = "Login two-factor authentication " . ($enable ? "enabled" : "disabled") . " successfully for $admin_name!";
+                $login_two_step_enabled = $enable;
+                
+                // Log the security setting change
+                logAdminActivity($conn, $actual_admin_id, 'security_update', 'admin_login_two_step', $actual_admin_id, 
+                    "Login 2FA " . ($enable ? "enabled" : "disabled") . " for admin: $admin_name");
+            } else {
+                $_SESSION['error_message'] = "Error updating login two-factor authentication status.";
+                error_log("Error updating login 2FA status: " . $update_stmt->error);
+            }
+            $update_stmt->close();
+        } else {
+            // Insert new record (ONLY STATUS FIELD)
+            $insert_stmt = $conn->prepare("INSERT INTO admin_login_two_step (admin_id, admin_name, login_two_step_status) VALUES (?, ?, ?)");
+            $insert_stmt->bind_param("iss", $actual_admin_id, $admin_name, $status);
+            if ($insert_stmt->execute()) {
+                $_SESSION['success_message'] = "Login two-factor authentication " . ($enable ? "enabled" : "disabled") . " successfully for $admin_name!";
+                $login_two_step_enabled = $enable;
+                
+                // Log the security setting change
+                logAdminActivity($conn, $actual_admin_id, 'security_update', 'admin_login_two_step', $actual_admin_id, 
+                    "Login 2FA " . ($enable ? "enabled" : "disabled") . " for admin: $admin_name");
+            } else {
+                $_SESSION['error_message'] = "Error setting up login two-factor authentication.";
+                error_log("Error inserting login 2FA status: " . $insert_stmt->error);
             }
             $insert_stmt->close();
         }
@@ -260,6 +330,16 @@
         }
     }
 
+    // Function to log admin activities using existing tbl_admin_log
+    function logAdminActivity($conn, $admin_id, $action_type, $table_name, $record_id, $action_details) {
+        $stmt = $conn->prepare("INSERT INTO tbl_admin_log (admin_id, action_type, table_name, record_id, action_details) VALUES (?, ?, ?, ?, ?)");
+        $stmt->bind_param("issis", $admin_id, $action_type, $table_name, $record_id, $action_details);
+        $stmt->execute();
+        $stmt->close();
+        
+        error_log("Admin activity logged: admin_id=$admin_id, action_type=$action_type, details=$action_details");
+    }
+
     // Add this after the 2FA status check
     if (isset($_POST['send_password_otp'])) {
         error_log("OTP request received for admin_id: $actual_admin_id");
@@ -354,7 +434,7 @@
                 error_log("Email changed from '{$admin_details['email']}' to '$email'");
             }
 
-            // Handle profile image upload
+            // Handle profile image upload - FIXED: Single file input approach
             if (isset($_FILES['profile_image']) && $_FILES['profile_image']['error'] === UPLOAD_ERR_OK) {
                 error_log("Processing profile image upload");
                 $upload_dir = 'uploads/admin/';
@@ -375,7 +455,9 @@
                         error_log("Profile image uploaded successfully to: $upload_path");
                         
                         // Delete old profile image if it exists and is not the default
-                        if ($admin_details['profile_image'] !== 'default_admin.jpg' && file_exists($admin_details['profile_image'])) {
+                        if (!empty($admin_details['profile_image']) && 
+                            $admin_details['profile_image'] !== 'default_admin.jpg' && 
+                            file_exists($admin_details['profile_image'])) {
                             unlink($admin_details['profile_image']);
                             error_log("Deleted old profile image: {$admin_details['profile_image']}");
                         }
@@ -430,6 +512,19 @@
                     $conn->commit();
                     $_SESSION['success_message'] = "Profile updated successfully";
                     error_log("Transaction committed successfully");
+                    
+                    // Refresh admin details
+                    $stmt = $conn->prepare("
+                        SELECT a.*, l.email 
+                        FROM tbl_admin a 
+                        JOIN tbl_login l ON a.login_id = l.login_id 
+                        WHERE a.login_id = ?
+                    ");
+                    $stmt->bind_param("i", $admin_id);
+                    $stmt->execute();
+                    $admin_details = $stmt->get_result()->fetch_assoc();
+                    $stmt->close();
+                    
                 } catch (Exception $e) {
                     $conn->rollback();
                     error_log("Error in profile update: " . $e->getMessage());
@@ -487,6 +582,9 @@
                         // Clear any remaining OTP sessions
                         unset($_SESSION['otp_verified']);
                         unset($_SESSION['password_otp_sent']);
+                        
+                        // Log password change
+                        logAdminActivity($conn, $actual_admin_id, 'password_change', 'tbl_login', $admin_id, 'Password changed successfully');
                     } else {
                         $_SESSION['error_message'] = "Error updating password.";
                     }
@@ -527,6 +625,10 @@
                 return '<span class="text-info"><i class="fas fa-key me-1"></i> Password changed</span>';
             case 'security_update':
                 return '<span class="text-success"><i class="fas fa-shield-alt me-1"></i> Security settings updated</span>';
+            case 'otp_sent':
+                return '<span class="text-info"><i class="fas fa-paper-plane me-1"></i> OTP sent</span>';
+            case 'otp_verified':
+                return '<span class="text-success"><i class="fas fa-check-circle me-1"></i> OTP verified</span>';
             default:
                 return '<span class="text-secondary"><i class="fas fa-info-circle me-1"></i> ' . ucfirst(str_replace('_', ' ', $action_type)) . '</span>';
         }
@@ -626,14 +728,13 @@
             --success-color: #00a859;
             --warning-color: #ff9800;
             --danger-color: #f44336;
-            --transition-speed: 0.3s;
-            --border-radius: 10px;
-            --card-shadow: 0 4px 20px rgba(0, 0, 0, 0.08);
         }
+
         body {
             font-family: 'Poppins', sans-serif;
             background-color: #f0f2f5;
         }
+
         .sidebar {
             background: rgba(255, 255, 255, 0.95);
             backdrop-filter: blur(10px);
@@ -641,33 +742,113 @@
             top: 0;
             left: 0;
             height: 100vh;
-            width: 16.6667%;
+            width: 16.6667%; /* col-md-3 col-lg-2 */
             min-width: 200px;
             max-width: 260px;
             box-shadow: 0 0 20px rgba(0, 0, 0, 0.05);
             border-right: 1px solid rgba(0, 0, 0, 0.05);
             z-index: 1040;
+            overflow-y: auto;
         }
+
+        .sidebar-header {
+            display: none;
+            align-items: center;
+            justify-content: space-between;
+            margin-bottom: 1rem;
+        }
+
+        .hamburger {
+            display: none;
+            font-size: 1.5rem;
+            cursor: pointer;
+            color: var(--primary-color);
+            padding: 8px 10px;
+            border-radius: 8px;
+            transition: background 0.2s ease;
+        }
+        .hamburger:hover { background: #f3f6f4; }
+
         .sidebar .nav-link {
             color: var(--dark-color);
             margin: 8px 0;
             border-radius: 10px;
             transition: all 0.3s ease;
+            position: relative;
+            display: flex;
+            align-items: center;
+            cursor: pointer;
         }
+
         .sidebar .nav-link:hover, .sidebar .nav-link.active {
             background-color: var(--secondary-color);
             color: var(--primary-color);
         }
+
+        .sidebar .nav-link .badge {
+            padding: 0.35em 0.65em;
+            font-size: 0.75em;
+            font-weight: 600;
+            transition: all 0.2s ease;
+            margin-left: auto;
+        }
+
+        .sidebar .nav-link:hover .badge {
+            transform: scale(1.1);
+            box-shadow: 0 3px 6px rgba(220, 53, 69, 0.3);
+        }
+
+        .badge.bg-danger {
+            background-color: #dc3545 !important;
+            box-shadow: 0 2px 4px rgba(220, 53, 69, 0.2);
+        }
+
         .sidebar .nav-link i {
             width: 24px;
             text-align: center;
         }
+
         .main-content {
             background-color: #f0f2f5;
             margin-left: 16.6667%;
             min-height: 100vh;
             transition: margin-left 0.3s;
         }
+
+        .card {
+            border: none;
+            border-radius: 15px;
+            box-shadow: 0 2px 15px rgba(0, 0, 0, 0.05);
+            transition: transform 0.3s ease;
+        }
+
+        .card:hover {
+            transform: translateY(-5px);
+        }
+
+        .search-bar {
+            background: white;
+            border-radius: 10px;
+            padding: 10px 20px;
+            box-shadow: 0 2px 15px rgba(0, 0, 0, 0.05);
+        }
+
+        .search-bar input {
+            border: none;
+            outline: none;
+            width: 100%;
+        }
+
+        /* Topbar responsiveness */
+        .topbar {
+            flex-wrap: wrap;
+            gap: 12px;
+        }
+        @media (max-width: 575.98px) {
+            .topbar .profile-section { width: 100%; justify-content: space-between; }
+            .topbar .search-bar { flex: 1 1 100%; }
+        }
+
         @media (max-width: 991.98px) {
             .sidebar {
                 position: static;
@@ -675,11 +856,42 @@
                 min-width: unset;
                 max-width: unset;
                 height: auto;
+                position: relative;
             }
             .main-content {
                 margin-left: 0;
             }
+            .sidebar-header { 
+                display: flex; 
+                padding: 1rem 1rem 0;
+            }
+            .hamburger { 
+                display: block; 
+            }
+            .sidebar .nav.flex-column { 
+                display: none; 
+                padding: 0 1rem;
+            }
+            .sidebar .nav.flex-column.mobile-show { 
+                display: flex !important; 
+            }
+            .logout-container { 
+                display: none; 
+                position: static; 
+                padding: 1rem;
+                margin-top: 0;
+            }
+            .logout-container.mobile-show { 
+                display: block !important; 
+            }
+            .sidebar-dropdown-menu {
+                position: static;
+                box-shadow: none;
+                border: none;
+                padding-left: 1.5rem;
+            }
         }
+
         .sidebar-dropdown-menu {
             display: none;
             background: #fff;
@@ -716,96 +928,26 @@
         .prune-dropdown-parent .nav-link, .project-dropdown-parent .nav-link {
             margin-bottom: 0;
         }
-        .settings-card {
-            background: white;
-            border-radius: var(--border-radius);
-            box-shadow: var(--card-shadow);
-            margin-bottom: 25px;
-            overflow: hidden;
-            transition: all var(--transition-speed) cubic-bezier(0.4, 0, 0.2, 1);
+
+        /* Remove hover behavior for desktop - only click */
+        @media (min-width: 992px) {
+            .prune-dropdown-parent .sidebar-dropdown-menu,
+            .project-dropdown-parent .sidebar-dropdown-menu {
+                display: none;
+            }
+            
+            .prune-dropdown-parent.active .sidebar-dropdown-menu,
+            .project-dropdown_parent.active .sidebar-dropdown-menu {
+                display: block;
+            }
         }
-        .settings-section {
-            padding: 30px;
-            border-bottom: 1px solid rgba(0, 0, 0, 0.08);
-            transition: all var(--transition-speed) ease;
+
+        /* Remove Bootstrap dropdown arrow */
+        .nav-link.dropdown-toggle::after {
+            display: none !important;
         }
-        .settings-section:hover {
-            background-color: rgba(0, 168, 89, 0.02);
-        }
-        .settings-section:last-child {
-            border-bottom: none;
-        }
-        .settings-title {
-            color: var(--primary-color);
-            font-size: 1.2rem;
-            font-weight: 600;
-            margin-bottom: 20px;
-            display: flex;
-            align-items: center;
-            gap: 10px;
-            position: relative;
-            padding-bottom: 5px;
-        }
-        .settings-title:after {
-            content: '';
-            position: absolute;
-            bottom: 0;
-            left: 0;
-            width: 0;
-            height: 2px;
-            background: var(--primary-color);
-            transition: width var(--transition-speed) ease;
-        }
-        .settings-section:hover .settings-title:after {
-            width: 100%;
-        }
-        .form-label {
-            font-weight: 500;
-            color: #2c3e50;
-        }
-        .form-control {
-            border-radius: 8px;
-            border: 2px solid #e0e0e0;
-            padding: 12px 15px;
-            transition: all var(--transition-speed) ease;
-            font-size: 0.95rem;
-        }
-        .form-control:hover {
-            border-color: #b0b0b0;
-        }
-        .form-control:focus {
-            border-color: var(--primary-color);
-            box-shadow: 0 0 0 3px rgba(0, 168, 89, 0.1);
-        }
-        .btn-save {
-            background: linear-gradient(145deg, var(--primary-color), #20c997);
-            border: none;
-            padding: 12px 30px;
-            border-radius: 8px;
-            color: white;
-            font-weight: 500;
-            transition: all var(--transition-speed) cubic-bezier(0.4, 0, 0.2, 1);
-            position: relative;
-            overflow: hidden;
-        }
-        .btn-save:before {
-            content: '';
-            position: absolute;
-            top: 0;
-            left: 0;
-            width: 100%;
-            height: 100%;
-            background: linear-gradient(145deg, rgba(255,255,255,0.1), rgba(255,255,255,0));
-            transform: translateX(-100%);
-            transition: transform var(--transition-speed) ease;
-        }
-        .btn-save:hover {
-            transform: translateY(-2px);
-            box-shadow: 0 4px 15px rgba(0, 168, 89, 0.2);
-        }
-        .btn-save:hover:before {
-            transform: translateX(100%);
-        }
+
+        /* Logout button styles */
         .logout-container {
             position: absolute;
             bottom: 20px;
@@ -814,6 +956,14 @@
             padding: 0 1.5rem;
             margin-top: auto;
         }
+
+        @media (max-width: 991.98px) {
+            .logout-container {
+                position: static;
+                padding: 1rem;
+            }
+        }
+
         .logout-btn {
             display: flex;
             align-items: center;
@@ -825,378 +975,30 @@
             transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
             box-shadow: 0 4px 15px rgba(220, 53, 69, 0.2);
         }
+
         .logout-btn:hover {
             transform: translateY(-2px);
             box-shadow: 0 6px 20px rgba(220, 53, 69, 0.3);
             color: white;
         }
+
         .logout-btn i {
             margin-right: 10px;
             transition: transform 0.3s ease;
         }
+
         .logout-btn:hover i {
             transform: translateX(-4px) rotate(-180deg);
         }
+
         .logout-btn .btn-text {
             font-weight: 500;
             letter-spacing: 0.5px;
         }
-        @keyframes pulse {
-            0% { box-shadow: 0 4px 15px rgba(220, 53, 69, 0.2); }
-            50% { box-shadow: 0 4px 25px rgba(220, 53, 69, 0.4); }
-            100% { box-shadow: 0 4px 15px rgba(220, 53, 69, 0.2); }
-        }
+
         .logout-btn:active {
             transform: scale(0.95);
             animation: pulse 0.3s ease-in-out;
-        }
-        .alert-float {
-            position: fixed;
-            top: 20px;
-            right: 20px;
-            z-index: 1050;
-            min-width: 300px;
-            max-width: 500px;
-            box-shadow: 0 4px 12px rgba(0,0,0,0.15);
-            border-radius: 10px;
-            animation: slideInRight var(--transition-speed) ease-out;
-            border: none;
-            padding: 12px 15px;
-            display: flex;
-            align-items: center;
-        }
-
-        .alert-float .d-flex {
-            display: flex;
-            align-items: center;
-            width: 100%;
-            gap: 8px;
-        }
-
-        .alert-float .message-content {
-            display: flex;
-            align-items: center;
-            gap: 8px;
-            flex: 1;
-        }
-
-        .alert-float .btn-close {
-            background: transparent url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='%23000'%3e%3cpath d='M.293.293a1 1 0 011.414 0L8 6.586 14.293.293a1 1 0 111.414 1.414L9.414 8l6.293 6.293a1 1 0 01-1.414 1.414L8 9.414l-6.293 6.293a1 1 0 01-1.414-1.414L6.586 8 .293 1.707a1 1 0 010-1.414z'/%3e%3c/svg%3e") center/1em auto no-repeat;
-            border: 0;
-            border-radius: 0.25rem;
-            opacity: 0.5;
-            padding: 0.5rem 0.5rem;
-            margin: -0.125rem -0.125rem -0.125rem auto;
-            height: 1rem;
-            width: 1rem;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            transition: opacity 0.15s ease-in-out;
-        }
-
-        .alert-float .btn-close:hover {
-            opacity: 1;
-        }
-
-        .alert-float i {
-            font-size: 16px;
-            display: flex;
-            align-items: center;
-        }
-
-        .alert-float span {
-            line-height: 1.2;
-        }
-
-        @keyframes slideInRight {
-            from {
-                transform: translateX(100%);
-                opacity: 0;
-            }
-            to {
-                transform: translateX(0);
-                opacity: 1;
-            }
-        }
-        .profile-picture-container {
-            position: relative;
-            width: 150px;
-            height: 150px;
-            margin: 0 auto 20px;
-            border-radius: 50%;
-            background: #f5f5f5;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.1);
-        }
-        .profile-picture {
-            width: 100%;
-            height: 100%;
-            border-radius: 50%;
-            object-fit: cover;
-        }
-        .default-profile-icon {
-            font-size: 64px;
-            color: #aaaaaa;
-        }
-        .profile-picture-overlay {
-            position: absolute;
-            top: 0;
-            left: 0;
-            width: 100%;
-            height: 100%;
-            background: rgba(0, 0, 0, 0.5);
-            border-radius: 50%;
-            opacity: 0;
-            transition: all var(--transition-speed) ease;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            cursor: pointer;
-        }
-        .profile-picture-container:hover .profile-picture-overlay {
-            opacity: 1;
-        }
-        .profile-picture-overlay i {
-            color: white;
-            font-size: 24px;
-        }
-        .upload-btn-wrapper {
-            position: relative;
-            overflow: hidden;
-            display: inline-block;
-        }
-        .upload-btn {
-            border: 2px solid var(--primary-color);
-            color: var(--primary-color);
-            background-color: white;
-            padding: 8px 20px;
-            border-radius: 8px;
-            font-size: 14px;
-            font-weight: 500;
-        }
-        .upload-btn-wrapper input[type=file] {
-            font-size: 100px;
-            position: absolute;
-            left: 0;
-            top: 0;
-            opacity: 0;
-        }
-        .password-toggle {
-            position: absolute;
-            right: 10px;
-            top: 50%;
-            transform: translateY(-50%);
-            cursor: pointer;
-            color: #6c757d;
-        }
-        .password-strength {
-            height: 5px;
-            margin-top: 10px;
-            border-radius: 2px;
-            transition: all 0.3s ease;
-        }
-        .strength-weak { background-color: #dc3545; width: 33%; }
-        .strength-medium { background-color: #ffc107; width: 66%; }
-        .strength-strong { background-color: #28a745; width: 100%; }
-        .two-factor-toggle, .query-notifications-toggle, .security-alerts-toggle {
-            width: 60px;
-            height: 30px;
-        }
-        .form-switch .form-check-input {
-            width: 50px;
-            height: 25px;
-            border-radius: 25px;
-            background-image: none;
-            border: none;
-            background-color: #e0e0e0;
-            transition: all var(--transition-speed) ease;
-        }
-        .form-switch .form-check-input:checked {
-            background-color: var(--primary-color);
-        }
-        .form-switch .form-check-input:focus {
-            box-shadow: 0 0 0 3px rgba(0, 168, 89, 0.1);
-        }
-        .table {
-            border-radius: var(--border-radius);
-            overflow: hidden;
-            margin: 0;
-        }
-        .table thead th {
-            background-color: rgba(0, 168, 89, 0.05);
-            border-bottom: 2px solid rgba(0, 168, 89, 0.1);
-            padding: 15px;
-            font-weight: 600;
-            color: var(--dark-color);
-        }
-        .table tbody td {
-            padding: 15px;
-            vertical-align: middle;
-            border-bottom: 1px solid rgba(0, 0, 0, 0.05);
-            transition: all var(--transition-speed) ease;
-        }
-        .table tbody tr:hover td {
-            background-color: rgba(0, 168, 89, 0.02);
-        }
-        .loading-indicator {
-            display: none;
-            position: fixed;
-            top: 0;
-            left: 0;
-            width: 100%;
-            height: 3px;
-            background: linear-gradient(90deg, var(--primary-color), #20c997);
-            z-index: 9999;
-            animation: loading 1.5s infinite ease-in-out;
-        }
-        @keyframes loading {
-            0% { transform: translateX(-100%); }
-            100% { transform: translateX(100%); }
-        }
-        .requirement i.fa-times-circle { color: #dc3545; }
-        .requirement i.fa-check-circle { color: #198754; }
-        .requirement { margin-bottom: 2px; }
-        .password-match-message.match {
-            color: #198754;
-        }
-        .password-match-message.mismatch {
-            color: #dc3545;
-        }
-        .password-requirements {
-            color: #6c757d;
-            transition: all 0.3s ease;
-        }
-        .password-requirements.d-none {
-            opacity: 0;
-            height: 0;
-            overflow: hidden;
-            margin: 0;
-        }
-        .otp-container {
-            background: #f8f9fa;
-            padding: 20px;
-            border-radius: 10px;
-            box-shadow: 0 2px 10px rgba(0,0,0,0.05);
-        }
-        
-        .otp-inputs input {
-            width: 50px;
-            height: 50px;
-            font-size: 24px;
-            padding: 0;
-            text-align: center;
-            border: 2px solid #dee2e6;
-            border-radius: 8px;
-            background: white;
-            transition: all 0.3s ease;
-        }
-        
-        .otp-inputs input:focus {
-            border-color: var(--primary-color);
-            box-shadow: 0 0 0 3px rgba(0, 168, 89, 0.1);
-        }
-        
-        .otp-inputs input::-webkit-outer-spin-button,
-        .otp-inputs input::-webkit-inner-spin-button {
-            -webkit-appearance: none;
-            margin: 0;
-        }
-        
-        .otp-inputs input[type=number] {
-            -moz-appearance: textfield;
-        }
-        .feedback {
-            font-size: 0.875rem;
-            margin-top: 0.25rem;
-            display: none;
-        }
-
-        .input-group {
-            position: relative;
-            margin-bottom: 0.5rem;
-        }
-
-        .input-group .form-control {
-            padding-left: 2.5rem;
-        }
-
-        .input-group-text {
-            position: absolute;
-            left: 0;
-            top: 0;
-            bottom: 0;
-            width: 40px;
-            background: transparent;
-            border: none;
-            color: #6c757d;
-            z-index: 4;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-        }
-
-        .form-control.is-valid {
-            border-color: #198754;
-            background-color: #f8fff9;
-        }
-
-        .form-control.is-invalid {
-            border-color: #dc3545;
-            background-color: #fff8f8;
-        }
-
-        .form-control:focus {
-            box-shadow: none;
-        }
-
-        .form-control.is-valid:focus {
-            box-shadow: 0 0 0 0.2rem rgba(25, 135, 84, 0.25);
-        }
-
-        .form-control.is-invalid:focus {
-            box-shadow: 0 0 0 0.2rem rgba(220, 53, 69, 0.25);
-        }
-
-        .table td {
-            vertical-align: middle;
-        }
-
-        .table tr[data-activity-type] {
-            transition: background-color 0.2s;
-        }
-
-        .table-hover tbody tr:hover {
-            background-color: rgba(0, 168, 89, 0.05);
-        }
-
-        .btn-link {
-            color: #6c757d;
-            text-decoration: none;
-        }
-
-        .btn-link:hover {
-            color: var(--primary-color);
-        }
-
-        .dropdown-item.active {
-            background-color: var(--primary-color);
-            color: white;
-        }
-
-        .dropdown-item:hover {
-            background-color: rgba(0, 168, 89, 0.1);
-            color: var(--primary-color);
-        }
-
-        .table td button[data-bs-toggle="tooltip"] {
-            transition: transform 0.2s;
-        }
-
-        .table td button[data-bs-toggle="tooltip"]:hover {
-            transform: scale(1.2);
         }
 
         /* Notification Badge Styles */
@@ -1228,71 +1030,299 @@
             transform: scale(1.1);
         }
 
-        /* Pagination Styles */
-        .pagination {
-            gap: 5px;
+        /* Remove old badge styles that conflict */
+        .sidebar .nav-link .badge {
+            padding: 0.35em 0.65em;
+            font-size: 0.75em;
+            font-weight: 600;
+            transition: all 0.2s ease;
+            margin-left: auto;
         }
-        
-        .pagination .page-link {
-            border: none;
-            padding: 8px 16px;
-            color: #6c757d;
-            background-color: #fff;
-            border-radius: 8px;
-            transition: all 0.3s ease;
-            font-weight: 500;
-            box-shadow: 0 2px 6px rgba(0,0,0,0.05);
+
+        @keyframes pulse {
+            0% {
+                box-shadow: 0 4px 15px rgba(220, 53, 69, 0.2);
+            }
+            50% {
+                box-shadow: 0 4px 25px rgba(220, 53, 69, 0.4);
+            }
+            100% {
+                box-shadow: 0 4px 15px rgba(220, 53, 69, 0.2);
+            }
         }
-        
-        .pagination .page-link:hover {
+
+        /* Mobile menu overlay */
+        .mobile-menu-overlay {
+            display: none;
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.5);
+            z-index: 1039;
+        }
+        .mobile-menu-overlay.show {
+            display: block;
+        }
+
+        /* Settings specific styles */
+        .settings-card {
+            background: white;
+            border-radius: 15px;
+            box-shadow: 0 4px 20px rgba(0, 0, 0, 0.08);
+            margin-bottom: 25px;
+            overflow: hidden;
+        }
+        .settings-section {
+            padding: 30px;
+            border-bottom: 1px solid rgba(0, 0, 0, 0.08);
+        }
+        .settings-section:last-child {
+            border-bottom: none;
+        }
+        .settings-title {
             color: var(--primary-color);
-            background-color: var(--secondary-color);
-            transform: translateY(-2px);
+            font-size: 1.2rem;
+            font-weight: 600;
+            margin-bottom: 20px;
+            display: flex;
+            align-items: center;
+            gap: 10px;
         }
-        
-        .pagination .page-item.active .page-link {
-            background-color: var(--primary-color);
+        .form-label {
+            font-weight: 500;
+            color: #2c3e50;
+            margin-bottom: 0.5rem;
+        }
+        .form-control {
+            border-radius: 8px;
+            border: 2px solid #e0e0e0;
+            padding: 12px 15px;
+            transition: all 0.3s ease;
+        }
+        .form-control:focus {
+            border-color: var(--primary-color);
+            box-shadow: 0 0 0 3px rgba(0, 168, 89, 0.1);
+        }
+        .btn-save {
+            background: var(--primary-color);
+            border: none;
+            padding: 12px 30px;
+            border-radius: 8px;
             color: white;
-            box-shadow: 0 4px 10px rgba(0, 168, 89, 0.2);
+            font-weight: 500;
+            transition: all 0.3s ease;
         }
-        
-        .pagination .page-item.disabled .page-link {
-            background-color: #f8f9fa;
-            color: #adb5bd;
-            cursor: not-allowed;
+        .btn-save:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 4px 15px rgba(0, 168, 89, 0.2);
+        }
+        .profile-picture-container {
+            position: relative;
+            width: 150px;
+            height: 150px;
+            margin: 0 auto 20px;
+            border-radius: 50%;
+            background: #f5f5f5;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.1);
+            cursor: pointer;
+            overflow: hidden;
+        }
+        .profile-picture {
+            width: 100%;
+            height: 100%;
+            border-radius: 50%;
+            object-fit: cover;
+        }
+        .default-profile-icon {
+            font-size: 64px;
+            color: #aaaaaa;
+        }
+        .profile-picture-overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.5);
+            border-radius: 50%;
+            opacity: 0;
+            transition: all 0.3s ease;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+        }
+        .profile-picture-container:hover .profile-picture-overlay {
+            opacity: 1;
+        }
+        .profile-picture-overlay i {
+            color: white;
+            font-size: 24px;
+        }
+        .password-toggle {
+            position: absolute;
+            right: 10px;
+            top: 50%;
+            transform: translateY(-50%);
+            cursor: pointer;
+            color: #6c757d;
+        }
+        .form-switch .form-check-input {
+            width: 50px;
+            height: 25px;
+            border-radius: 25px;
+            background-image: none;
+            border: none;
+            background-color: #e0e0e0;
+            transition: all 0.3s ease;
+        }
+        .form-switch .form-check-input:checked {
+            background-color: var(--primary-color);
+        }
+        .form-switch .form-check-input:focus {
+            box-shadow: 0 0 0 3px rgba(0, 168, 89, 0.1);
+        }
+        .table {
+            border-radius: 10px;
+            overflow: hidden;
+            margin: 0;
+        }
+        .table thead th {
+            background-color: rgba(0, 168, 89, 0.05);
+            border-bottom: 2px solid rgba(0, 168, 89, 0.1);
+            padding: 15px;
+            font-weight: 600;
+            color: var(--dark-color);
+        }
+        .table tbody td {
+            padding: 15px;
+            vertical-align: middle;
+            border-bottom: 1px solid rgba(0, 0, 0, 0.05);
+        }
+        .table tbody tr:hover td {
+            background-color: rgba(0, 168, 89, 0.02);
+        }
+        .otp-container {
+            background: #f8f9fa;
+            padding: 20px;
+            border-radius: 10px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.05);
+        }
+        .otp-inputs input {
+            width: 50px;
+            height: 50px;
+            font-size: 24px;
+            padding: 0;
+            text-align: center;
+            border: 2px solid #dee2e6;
+            border-radius: 8px;
+            background: white;
+            transition: all 0.3s ease;
+        }
+        .otp-inputs input:focus {
+            border-color: var(--primary-color);
+            box-shadow: 0 0 0 3px rgba(0, 168, 89, 0.1);
+        }
+        .alert-float {
+            position: fixed;
+            top: 20px;
+            right: 20px;
+            z-index: 1050;
+            min-width: 300px;
+            max-width: 500px;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+            border-radius: 10px;
+            animation: slideInRight 0.3s ease-out;
+            border: none;
+        }
+
+        @keyframes slideInRight {
+            from {
+                transform: translateX(100%);
+                opacity: 0;
+            }
+            to {
+                transform: translateX(0);
+                opacity: 1;
+            }
+        }
+
+        /* Responsive adjustments */
+        @media (max-width: 768px) {
+            .settings-section {
+                padding: 20px;
+            }
+            .profile-picture-container {
+                width: 120px;
+                height: 120px;
+            }
+            .default-profile-icon {
+                font-size: 48px;
+            }
+        }
+
+        @media (max-width: 576px) {
+            .settings-section {
+                padding: 15px;
+            }
+            .settings-title {
+                font-size: 1.1rem;
+            }
+            .form-control {
+                padding: 10px 12px;
+            }
+            .btn-save {
+                padding: 10px 20px;
+                width: 100%;
+            }
         }
     </style>
 </head>
 <body>
     <div class="container-fluid">
         <div class="row">
+            <!-- Mobile Menu Overlay -->
+            <div class="mobile-menu-overlay" id="mobileMenuOverlay"></div>
+            
             <!-- Sidebar -->
             <div class="col-md-3 col-lg-2 px-0 sidebar">
                 <div class="p-4">
-                    <div class="mb-4 d-flex align-items-center justify-content-center">
+                    <div class="sidebar-header">
+                        <div class="d-flex align-items-center">
+                            <div style="background:#fff; border-radius:12px; box-shadow:0 2px 8px rgba(0,0,0,0.08); padding:12px 18px; display:flex; flex-direction:column; align-items:center; min-width:90px;">
+                                <span style="font-size:1.5rem; font-weight:700; color:var(--primary-color); line-height:1;">leaf</span>
+                                <span style="font-size:1.1rem; font-weight:700; color:var(--primary-color); line-height:1;">
+                                    <span style="font-size:0.9rem; font-weight:600;">&amp;</span> root
+                                </span>
+                            </div>
+                        </div>
+                        <div class="hamburger" id="adminHamburger" aria-label="Toggle navigation" tabindex="0">
+                            <i class="fas fa-bars"></i>
+                        </div>
+                    </div>
+                    <div class="mb-4 d-none d-lg-flex align-items-center justify-content-center">
                         <div style="background:#fff; border-radius:12px; box-shadow:0 2px 8px rgba(0,0,0,0.08); padding:12px 18px; display:flex; flex-direction:column; align-items:center; min-width:90px;">
                             <span style="font-size:1.5rem; font-weight:700; color:var(--primary-color); line-height:1;">leaf</span>
                             <span style="font-size:1.1rem; font-weight:700; color:var(--primary-color); line-height:1;">
-                                <span style="font-size:0.9rem; font-weight:600;">&</span> root
+                                <span style="font-size:0.9rem; font-weight:600;">&amp;</span> root
                             </span>
                         </div>
                     </div>
-                    <h4 class="mb-0 text-center" style="font-weight:700; color:var(--primary-color); letter-spacing:1px;">Leaf and Roots</h4>
-                    <ul class="nav flex-column">
+                    <h4 class="mb-0 text-center d-none d-lg-block" style="font-weight:700; color:var(--primary-color); letter-spacing:1px;">Leaf and Roots</h4>
+                    <ul class="nav flex-column" id="adminSidebarNav">
                         <li class="nav-item">
                             <a class="nav-link" href="admindashboard.php"><i class="fas fa-home me-2"></i>Dashboard</a>
                         </li>
-                        <!-- <li class="nav-item">
-                            <a class="nav-link" href="plant_add.php"><i class="fas fa-seedling me-2"></i>Plants</a>
-                        </li>
-                        <li class="nav-item">
-                            <a class="nav-link" href="category add.php"><i class="fas fa-tag me-2"></i>Category</a>
-                        </li> -->
                         <li class="nav-item prune-dropdown-parent">
                             <a class="nav-link" href="#" id="pruneManagerLink" aria-haspopup="true" aria-expanded="false" tabindex="0">
                                 <i class="fas fa-scissors me-2"></i>Prune Manager
                             </a>
-                            <div class="sidebar-dropdown-menu" id="pruneDropdownMenu" role="menu" aria-label="Prune Manager Submenu">
+                            <div class="sidebar-dropdown-menu" id="pruneDropdownMenu">
                                 <a href="prune_manager.php?section=plant" class="dropdown-item" role="menuitem" tabindex="0"><i class="fas fa-seedling me-2"></i>Plant Management</a>
                                 <a href="prune_manager.php?section=category" class="dropdown-item" role="menuitem" tabindex="0"><i class="fas fa-tag me-2"></i>Category Management</a>
                                 <a href="staff_management.php?section=staff" class="dropdown-item" role="menuitem" tabindex="0"><i class="fas fa-user-friends me-2"></i>Staff Management</a>
@@ -1303,7 +1333,6 @@
                                 <i class="fas fa-project-diagram me-2"></i>Projects
                             </a>
                             <div class="sidebar-dropdown-menu" id="projectDropdownMenu" role="menu" aria-label="Project Submenu">
-                                <!-- <a href="add_blog.php" class="dropdown-item" role="menuitem" tabindex="0"><i class="fas fa-plus me-2"></i>Add Project</a> -->
                                 <a href="manage_project.php" class="dropdown-item" role="menuitem" tabindex="0"><i class="fas fa-tasks me-2"></i>Manage Projects</a>
                             </div>
                         </li>
@@ -1319,10 +1348,10 @@
                             <a class="nav-link" href="reports.php"><i class="fas fa-chart-bar me-2"></i>Reports</a>
                         </li>
                         <li class="nav-item">
-                            <a class="nav-link active" href="settings.php"><i class="fas fa-cog me-2"></i>Settings</a>
+                            <a class="nav-link active" href="#"><i class="fas fa-cog me-2"></i>Settings</a>
                         </li>
                     </ul>
-                    <div class="logout-container">
+                    <div class="logout-container" id="adminLogoutContainer">
                         <a href="logout.php" class="logout-btn">
                             <i class="fas fa-sign-out-alt"></i>
                             <span class="btn-text">Logout</span>
@@ -1330,113 +1359,90 @@
                     </div>
                 </div>
             </div>
+
             <!-- Main Content -->
             <div class="col-md-9 col-lg-10 main-content">
-                <!-- Loading Indicator -->
-                <div class="loading-indicator"></div>
-
                 <div class="p-4">
-                    <?php
-                    if (isset($_SESSION['success_message'])): ?>
+                    <!-- Success/Error Messages -->
+                    <?php if (isset($_SESSION['success_message'])): ?>
                         <div class="alert alert-success alert-float alert-dismissible fade show">
-                            <div class="d-flex">
-                                <div class="message-content">
-                                    <i class="fas fa-check-circle"></i>
-                                    <span><?php echo htmlspecialchars($_SESSION['success_message']); ?></span>
-                                </div>
-                                <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+                            <div class="d-flex align-items-center">
+                                <i class="fas fa-check-circle me-2"></i>
+                                <span><?php echo htmlspecialchars($_SESSION['success_message']); ?></span>
+                                <button type="button" class="btn-close ms-auto" data-bs-dismiss="alert"></button>
                             </div>
                         </div>
                         <?php unset($_SESSION['success_message']); ?>
                     <?php endif; ?>
                     <?php if (isset($_SESSION['info_message'])): ?>
                         <div class="alert alert-info alert-float alert-dismissible fade show">
-                            <div class="d-flex">
-                                <div class="message-content">
-                                    <i class="fas fa-info-circle"></i>
-                                    <span><?php echo htmlspecialchars($_SESSION['info_message']); ?></span>
-                                </div>
-                                <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+                            <div class="d-flex align-items-center">
+                                <i class="fas fa-info-circle me-2"></i>
+                                <span><?php echo htmlspecialchars($_SESSION['info_message']); ?></span>
+                                <button type="button" class="btn-close ms-auto" data-bs-dismiss="alert"></button>
                             </div>
                         </div>
                         <?php unset($_SESSION['info_message']); ?>
                     <?php endif; ?>
                     <?php if (isset($_SESSION['error_message'])): ?>
                         <div class="alert alert-danger alert-float alert-dismissible fade show">
-                            <div class="d-flex">
-                                <div class="message-content">
-                                    <i class="fas fa-exclamation-circle"></i>
-                                    <span><?php echo htmlspecialchars($_SESSION['error_message']); ?></span>
-                                </div>
-                                <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+                            <div class="d-flex align-items-center">
+                                <i class="fas fa-exclamation-circle me-2"></i>
+                                <span><?php echo htmlspecialchars($_SESSION['error_message']); ?></span>
+                                <button type="button" class="btn-close ms-auto" data-bs-dismiss="alert"></button>
                             </div>
                         </div>
                         <?php unset($_SESSION['error_message']); ?>
                     <?php endif; ?>
+
+                    <!-- Settings Card -->
                     <div class="settings-card">
+                        <!-- Profile Picture Section -->
                         <div class="settings-section text-center">
-                            <div class="profile-picture-container">
+                            <div class="profile-picture-container" id="profilePictureContainer">
                                 <?php 
                                     $profile_image = $admin_details['profile_image'] ?? 'default_admin.jpg';
                                     $image_path = file_exists($profile_image) ? $profile_image : 'default_admin.jpg';
                                 ?>
                                 <?php if ($image_path !== 'default_admin.jpg'): ?>
                                     <img src="<?php echo htmlspecialchars($image_path); ?>" 
-                                         alt="Profile Picture" class="profile-picture">
+                                         alt="Profile Picture" class="profile-picture" id="profileImage">
                                 <?php else: ?>
-                                    <i class="fas fa-user default-profile-icon"></i>
+                                    <i class="fas fa-user default-profile-icon" id="defaultProfileIcon"></i>
                                 <?php endif; ?>
                                 <div class="profile-picture-overlay">
                                     <i class="fas fa-camera"></i>
                                 </div>
-                                <input type="file" name="profile_image" accept="image/*" hidden id="profilePictureInput"/>
                             </div>
                             <small class="text-muted d-block mt-2">Member since: <?php echo date('F j, Y', strtotime($admin_details['created_at'])); ?></small>
                         </div>
 
+                        <!-- Profile Settings Section -->
                         <div class="settings-section">
                             <div class="d-flex justify-content-between align-items-center mb-4">
                                 <h5 class="settings-title mb-0">
                                     <i class="fas fa-user-circle me-2"></i>
-                                Profile Settings
-                            </h5>
+                                    Profile Settings
+                                </h5>
                                 <span class="badge bg-success">Active</span>
                             </div>
                             <form method="POST" action="" id="profileForm" enctype="multipart/form-data">
                                 <div class="row mb-3">
                                     <div class="col-md-4">
                                         <label class="form-label">Full Name</label>
-                                        <div class="input-group">
-                                            <span class="input-group-text">
-                                                <i class="fas fa-user"></i>
-                                            </span>
-                                            <input type="text" class="form-control" name="full_name" id="fullName"
+                                        <input type="text" class="form-control" name="full_name" 
                                                value="<?php echo htmlspecialchars($admin_details['full_name'] ?? ''); ?>" required>
-                                        </div>
-                                        <div class="feedback" id="fullNameFeedback"></div>
                                     </div>
                                     <div class="col-md-4">
                                         <label class="form-label">Email</label>
-                                        <div class="input-group">
-                                            <span class="input-group-text">
-                                                <i class="fas fa-envelope"></i>
-                                            </span>
-                                            <input type="email" class="form-control" name="email" id="email"
+                                        <input type="email" class="form-control" name="email" 
                                                value="<?php echo htmlspecialchars($admin_details['email'] ?? ''); ?>" required>
-                                        </div>
-                                        <div class="feedback" id="emailFeedback"></div>
                                     </div>
                                     <div class="col-md-4">
                                         <label class="form-label">Phone Number</label>
-                                        <div class="input-group">
-                                            <span class="input-group-text">
-                                                <i class="fas fa-phone"></i>
-                                            </span>
-                                            <input type="tel" class="form-control" name="phone_number" id="phoneNumber"
+                                        <input type="tel" class="form-control" name="phone_number" 
                                                value="<?php echo htmlspecialchars($admin_details['phone_number'] ?? ''); ?>">
-                                        </div>
-                                        <div class="feedback" id="phoneFeedback"></div>
-                                </div>
+                                    </div>
                                 </div>
                                 <div class="row mb-3">
                                     <div class="col-12">
@@ -1445,33 +1451,85 @@
                                         </label>
                                     </div>
                                 </div>
+                                <!-- SINGLE FILE INPUT - FIXED -->
                                 <input type="file" name="profile_image" id="actualFileInput" hidden accept="image/*">
                                 <button type="submit" name="update_profile" class="btn btn-save">Save Changes</button>
                             </form>
                         </div>
 
+                        <!-- Security Settings Section -->
                         <div class="settings-section">
                             <div class="d-flex justify-content-between align-items-center mb-4">
                                 <h5 class="settings-title mb-0">
                                     <i class="fas fa-shield-alt me-2"></i>
-                                Security Settings
-                            </h5>
+                                    Security Settings
+                                </h5>
                                 <div class="security-status">
                                     <i class="fas fa-check-circle text-success me-2"></i>
                                     <span class="text-success">Protected</span>
                                 </div>
                             </div>
 
-                            <!-- Two-Factor Authentication Toggle Section -->
+                            <!-- Login Two-Factor Authentication Toggle Section -->
                             <div class="mb-4 pb-3 border-bottom">
                                 <label class="form-label d-flex align-items-center">
-                                    <span class="me-3">Two-Factor Authentication</span>
+                                    <span class="me-3">Login Two-Factor Authentication</span>
+                                    <div class="form-check form-switch">
+                                        <input class="form-check-input login-two-factor-toggle" type="checkbox" 
+                                               id="loginTwoFactorToggle" <?php echo $login_two_step_enabled ? 'checked' : ''; ?>>
+                                    </div>
+                                </label>
+                                <small class="text-muted d-block mb-2">
+                                    <?php if ($login_two_step_enabled): ?>
+                                        <i class="fas fa-check-circle text-success me-1"></i>
+                                        Login 2FA is enabled. You'll receive a verification code via email for each login attempt.
+                                    <?php else: ?>
+                                        <i class="fas fa-info-circle text-info me-1"></i>
+                                        Enable two-factor authentication for login. You'll receive a verification code via email for each login.
+                                    <?php endif; ?>
+                                </small>
+                                <?php 
+                                    $login_status_stmt = $conn->prepare("SELECT login_two_step_status, last_updated FROM admin_login_two_step WHERE admin_id = ?");
+                                    $login_status_stmt->bind_param("i", $actual_admin_id);
+                                    $login_status_stmt->execute();
+                                    $login_status_result = $login_status_stmt->get_result();
+                                    if ($login_status_row = $login_status_result->fetch_assoc()):
+                                        $login_status = $login_status_row['login_two_step_status'];
+                                        $login_alert_class = $login_status === 'enabled' ? 'alert-success' : 'alert-warning';
+                                        $login_icon_class = $login_status === 'enabled' ? 'fa-shield-alt' : 'fa-shield-alt';
+                                ?>
+                                    <div class="alert <?php echo $login_alert_class; ?> mt-2">
+                                        <i class="fas <?php echo $login_icon_class; ?> me-2"></i>
+                                        Login two-factor authentication is currently <strong><?php echo htmlspecialchars($login_status); ?></strong> 
+                                        for <?php echo htmlspecialchars($admin_details['full_name']); ?>
+                                        <div class="small text-muted mt-1">
+                                            Last updated: <?php echo date('F j, Y g:i A', strtotime($login_status_row['last_updated'])); ?>
+                                        </div>
+                                    </div>
+                                <?php 
+                                    endif;
+                                    $login_status_stmt->close();
+                                ?>
+                            </div>
+
+                            <!-- Password Change Two-Factor Authentication Toggle Section -->
+                            <div class="mb-4 pb-3 border-bottom">
+                                <label class="form-label d-flex align-items-center">
+                                    <span class="me-3">Password Change Two-Factor Authentication</span>
                                     <div class="form-check form-switch">
                                         <input class="form-check-input two-factor-toggle" type="checkbox" 
                                                id="twoFactorToggle" <?php echo $two_step_enabled ? 'checked' : ''; ?>>
                                     </div>
                                 </label>
-                                <small class="text-muted d-block mb-2">Enable two-factor authentication for enhanced security</small>
+                                <small class="text-muted d-block mb-2">
+                                    <?php if ($two_step_enabled): ?>
+                                        <i class="fas fa-check-circle text-success me-1"></i>
+                                        Enhanced security is enabled. You'll receive a verification code via email before changing password.
+                                    <?php else: ?>
+                                        <i class="fas fa-info-circle text-info me-1"></i>
+                                        Enable two-factor authentication for enhanced security. You'll receive a verification code via email before changing password.
+                                    <?php endif; ?>
+                                </small>
                                 <?php 
                                     $status_stmt = $conn->prepare("SELECT two_step_status, last_updated FROM admin_two_step_settings WHERE admin_id = ?");
                                     $status_stmt->bind_param("i", $actual_admin_id);
@@ -1484,7 +1542,7 @@
                                 ?>
                                     <div class="alert <?php echo $alert_class; ?> mt-2">
                                         <i class="fas <?php echo $icon_class; ?> me-2"></i>
-                                        Two-factor authentication is currently <strong><?php echo htmlspecialchars($status); ?></strong> 
+                                        Password change two-factor authentication is currently <strong><?php echo htmlspecialchars($status); ?></strong> 
                                         for <?php echo htmlspecialchars($admin_details['full_name']); ?>
                                         <div class="small text-muted mt-1">
                                             Last updated: <?php echo date('F j, Y g:i A', strtotime($status_row['last_updated'])); ?>
@@ -1547,50 +1605,33 @@
                                     <?php else: ?>
                                         <!-- Step 3: Show Password Update Form -->
                                         <form method="POST" action="">
-                                <div class="row mb-3">
+                                            <div class="row mb-3">
                                                 <div class="col-md-4">
-                                        <label class="form-label">Current Password</label>
+                                                    <label class="form-label">Current Password</label>
                                                     <div class="position-relative">
                                                         <input type="password" class="form-control" name="current_password" required>
                                                         <i class="fas fa-eye password-toggle"></i>
-                                    </div>
+                                                    </div>
                                                 </div>
                                                 <div class="col-md-4">
-                                        <label class="form-label">New Password</label>
+                                                    <label class="form-label">New Password</label>
                                                     <div class="position-relative">
-                                                        <input type="password" class="form-control" name="new_password" 
-                                                               id="new_password" required minlength="6">
+                                                        <input type="password" class="form-control" name="new_password" required minlength="6">
                                                         <i class="fas fa-eye password-toggle"></i>
-                                    </div>
-                                                    <div class="password-requirements mt-2 small d-none">
-                                                        <div class="requirement" data-requirement="length">
-                                                            <i class="fas fa-times-circle text-danger"></i> At least 6 characters
-                                </div>
-                                                        <div class="requirement" data-requirement="number">
-                                                            <i class="fas fa-times-circle text-danger"></i> Contains a number
-                                                        </div>
-                                                        <div class="requirement" data-requirement="letter">
-                                                            <i class="fas fa-times-circle text-danger"></i> Contains a letter
-                                                        </div>
-                                                        <div class="requirement" data-requirement="special">
-                                                            <i class="fas fa-times-circle text-danger"></i> Contains a special character
-                                                        </div>
                                                     </div>
                                                 </div>
                                                 <div class="col-md-4">
                                                     <label class="form-label">Confirm New Password</label>
                                                     <div class="position-relative">
-                                                        <input type="password" class="form-control" name="confirm_password" 
-                                                               id="confirm_password" required>
+                                                        <input type="password" class="form-control" name="confirm_password" required>
                                                         <i class="fas fa-eye password-toggle"></i>
                                                     </div>
-                                                    <div class="password-match-message mt-2 small"></div>
                                                 </div>
                                             </div>
-                                            <button type="submit" name="update_password" class="btn btn-save" id="updatePasswordBtn">
+                                            <button type="submit" name="update_password" class="btn btn-save">
                                                 Update Password
                                             </button>
-                            </form>
+                                        </form>
                                     <?php endif; ?>
                                 <?php else: ?>
                                     <!-- No 2FA: Show direct password update form -->
@@ -1601,41 +1642,24 @@
                                                 <div class="position-relative">
                                                     <input type="password" class="form-control" name="current_password" required>
                                                     <i class="fas fa-eye password-toggle"></i>
-                        </div>
+                                                </div>
                                             </div>
                                             <div class="col-md-4">
                                                 <label class="form-label">New Password</label>
                                                 <div class="position-relative">
-                                                    <input type="password" class="form-control" name="new_password" 
-                                                           id="new_password" required minlength="6">
+                                                    <input type="password" class="form-control" name="new_password" required minlength="6">
                                                     <i class="fas fa-eye password-toggle"></i>
-                                                </div>
-                                                <div class="password-requirements mt-2 small d-none">
-                                                    <div class="requirement" data-requirement="length">
-                                                        <i class="fas fa-times-circle text-danger"></i> At least 6 characters
-                                                    </div>
-                                                    <div class="requirement" data-requirement="number">
-                                                        <i class="fas fa-times-circle text-danger"></i> Contains a number
-                                                    </div>
-                                                    <div class="requirement" data-requirement="letter">
-                                                        <i class="fas fa-times-circle text-danger"></i> Contains a letter
-                                                    </div>
-                                                    <div class="requirement" data-requirement="special">
-                                                        <i class="fas fa-times-circle text-danger"></i> Contains a special character
-                                                    </div>
                                                 </div>
                                             </div>
                                             <div class="col-md-4">
                                                 <label class="form-label">Confirm New Password</label>
                                                 <div class="position-relative">
-                                                    <input type="password" class="form-control" name="confirm_password" 
-                                                           id="confirm_password" required>
+                                                    <input type="password" class="form-control" name="confirm_password" required>
                                                     <i class="fas fa-eye password-toggle"></i>
                                                 </div>
-                                                <div class="password-match-message mt-2 small"></div>
                                             </div>
                                         </div>
-                                        <button type="submit" name="update_password" class="btn btn-save" id="updatePasswordBtn">
+                                        <button type="submit" name="update_password" class="btn btn-save">
                                             Update Password
                                         </button>
                                     </form>
@@ -1643,44 +1667,16 @@
                             </div>
                         </div>
 
+                        <!-- Notification Preferences Section -->
                         <div class="settings-section">
                             <div class="d-flex justify-content-between align-items-center mb-4">
                                 <h5 class="settings-title mb-0">
                                     <i class="fas fa-bell me-2"></i>
                                     Notification Preferences
-                            </h5>
+                                </h5>
                             </div>
                             <form method="POST" action="">
                                 <div class="mb-3">
-                                    <!-- <div class="form-check form-switch mb-3">
-                                        <input class="form-check-input query-notifications-toggle" type="checkbox" id="queryNotif" 
-                                               <?php echo $query_notifications_enabled ? 'checked' : ''; ?>>
-                                        <label class="form-check-label" for="queryNotif">
-                                            New Query Notifications
-                                        </label>
-                                        <small class="d-block text-muted">Get notified when users submit new queries</small>
-                                        <?php 
-                                            $status_stmt = $conn->prepare("SELECT status, updated_at FROM admin_query_notification_settings WHERE admin_id = ?");
-                                            $status_stmt->bind_param("i", $actual_admin_id);
-                                            $status_stmt->execute();
-                                            $status_result = $status_stmt->get_result();
-                                            if ($status_row = $status_result->fetch_assoc()):
-                                                $status = $status_row['status'];
-                                                $alert_class = $status === 'active' ? 'alert-success' : 'alert-warning';
-                                                $icon_class = $status === 'active' ? 'fa-bell' : 'fa-bell-slash';
-                                        ?>
-                                            <div class="alert <?php echo $alert_class; ?> mt-2">
-                                                <i class="fas <?php echo $icon_class; ?> me-2"></i>
-                                                Query notifications are currently <strong><?php echo htmlspecialchars($status); ?></strong>
-                                                <div class="small text-muted mt-1">
-                                                    Last updated: <?php echo date('F j, Y g:i A', strtotime($status_row['updated_at'])); ?>
-                                    </div>
-                                            </div>
-                                        <?php 
-                                            endif;
-                                            $status_stmt->close();
-                                        ?>
-                                    </div> -->
                                     <div class="form-check form-switch mb-3">
                                         <input class="form-check-input security-alerts-toggle" type="checkbox" id="securityAlerts" 
                                                <?php echo $alerts_enabled ? 'checked' : ''; ?>>
@@ -1688,33 +1684,33 @@
                                             Security Alerts
                                         </label>
                                         <small class="d-block text-muted">Receive alerts about security-related activities</small>
-                                    <?php 
-                                        $status_stmt = $conn->prepare("SELECT alert_status, updated_at FROM admin_security_alert_settings WHERE admin_id = ?");
-                                        $status_stmt->bind_param("i", $actual_admin_id);
-                                        $status_stmt->execute();
-                                        $status_result = $status_stmt->get_result();
-                                        if ($status_row = $status_result->fetch_assoc()):
-                                            $status = $status_row['alert_status'];
-                                            $alert_class = $status === 'enabled' ? 'alert-success' : 'alert-warning';
-                                            $icon_class = $status === 'enabled' ? 'fa-bell' : 'fa-bell-slash';
-                                    ?>
-                                        <div class="alert <?php echo $alert_class; ?> mt-2">
-                                            <i class="fas <?php echo $icon_class; ?> me-2"></i>
-                                            Security alerts are currently <strong><?php echo htmlspecialchars($status); ?></strong>
-                                            <div class="small text-muted mt-1">
-                                                Last updated: <?php echo date('F j, Y g:i A', strtotime($status_row['updated_at'])); ?>
+                                        <?php 
+                                            $status_stmt = $conn->prepare("SELECT alert_status, updated_at FROM admin_security_alert_settings WHERE admin_id = ?");
+                                            $status_stmt->bind_param("i", $actual_admin_id);
+                                            $status_stmt->execute();
+                                            $status_result = $status_stmt->get_result();
+                                            if ($status_row = $status_result->fetch_assoc()):
+                                                $status = $status_row['alert_status'];
+                                                $alert_class = $status === 'enabled' ? 'alert-success' : 'alert-warning';
+                                                $icon_class = $status === 'enabled' ? 'fa-bell' : 'fa-bell-slash';
+                                        ?>
+                                            <div class="alert <?php echo $alert_class; ?> mt-2">
+                                                <i class="fas <?php echo $icon_class; ?> me-2"></i>
+                                                Security alerts are currently <strong><?php echo htmlspecialchars($status); ?></strong>
+                                                <div class="small text-muted mt-1">
+                                                    Last updated: <?php echo date('F j, Y g:i A', strtotime($status_row['updated_at'])); ?>
+                                                </div>
                                             </div>
-                                        </div>
-                                    <?php 
-                                        endif;
-                                        $status_stmt->close();
-                                    ?>
+                                        <?php 
+                                            endif;
+                                            $status_stmt->close();
+                                        ?>
+                                    </div>
                                 </div>
-                                </div>
-                                <!-- <button type="submit" name="update_notifications" class="btn btn-save">Save Preferences</button> -->
                             </form>
                         </div>
 
+                        <!-- Recent Activity Section -->
                         <div class="settings-section">
                             <div class="d-flex justify-content-between align-items-center mb-4">
                                 <h5 class="settings-title mb-0">
@@ -1731,7 +1727,7 @@
                                         <li><a class="dropdown-item" href="#" data-filter="security">Security Events</a></li>
                                         <li><a class="dropdown-item" href="#" data-filter="profile">Profile Updates</a></li>
                                     </ul>
-                    </div>
+                                </div>
                             </div>
                             <div class="table-responsive">
                                 <table class="table table-hover">
@@ -1744,7 +1740,7 @@
                                             <th>Details</th>
                                         </tr>
                                     </thead>
-                                    <tbody>
+                                    <tbody id="activityTableBody">
                                         <?php
                                         // Number of records per page
                                         $records_per_page = 10;
@@ -1791,8 +1787,21 @@
                                                 $details = $activity['action_details'];
                                                 $details = preg_replace('/IP: [\d\.]+\s*/', '', $details);
                                                 $details = preg_replace('/Location: [^)]+\)?\s*/', '', $details);
+                                                
+                                                // Determine activity category for filtering
+                                                $activity_category = 'other';
+                                                if (strpos($action_type_lower, 'login') !== false) {
+                                                    $activity_category = 'login';
+                                                } elseif (strpos($action_type_lower, 'security') !== false || 
+                                                         strpos($action_type_lower, 'password') !== false ||
+                                                         strpos($action_type_lower, 'two_factor') !== false) {
+                                                    $activity_category = 'security';
+                                                } elseif (strpos($action_type_lower, 'profile') !== false || 
+                                                         strpos($action_type_lower, 'update') !== false) {
+                                                    $activity_category = 'profile';
+                                                }
                                                 ?>
-                                                <tr class="<?php echo $activity_class; ?>" data-activity-type="<?php echo $action_type_lower; ?>">
+                                                <tr class="<?php echo $activity_class; ?>" data-activity-type="<?php echo $activity_category; ?>">
                                                     <td><?php echo date('M j, Y g:i A', strtotime($activity['created_at'])); ?></td>
                                                     <td>
                                                         <span class="fw-medium <?php echo ($activity['admin_id'] == $actual_admin_id) ? 'text-primary' : ''; ?>">
@@ -1832,7 +1841,7 @@
                                             ?>
                                             <tr>
                                                 <td colspan="5" class="text-center text-muted">No recent activity found</td>
-                                        </tr>
+                                            </tr>
                                             <?php
                                         }
                                         $stmt->close();
@@ -1876,61 +1885,207 @@
         </div>
     </div>
 
-    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    <!-- Bootstrap JS and dependencies -->
+    <script src="https://cdn.jsdelivr.net/npm/@popperjs/core@2.11.6/dist/umd/popper.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.min.js"></script>
     <script>
         document.addEventListener('DOMContentLoaded', function() {
-            // Profile picture upload preview
-            const profilePictureContainer = document.querySelector('.profile-picture-container');
-            const actualFileInput = document.getElementById('actualFileInput');
+            const pruneLink = document.getElementById('pruneManagerLink');
+            const pruneDropdown = document.getElementById('pruneDropdownMenu');
+            const projectLink = document.getElementById('projectManagerLink');
+            const projectDropdown = document.getElementById('projectDropdownMenu');
+            const hamburger = document.getElementById('adminHamburger');
+            const sidebarNav = document.getElementById('adminSidebarNav');
+            const logoutContainer = document.getElementById('adminLogoutContainer');
+            const mobileOverlay = document.getElementById('mobileMenuOverlay');
+            const isMobile = window.innerWidth < 992;
             
-            if (profilePictureContainer && actualFileInput) {
-                profilePictureContainer.addEventListener('click', () => {
-                    actualFileInput.click();
+            // Track active dropdown
+            let activeDropdown = null;
+
+            // Mobile menu toggle function
+            function toggleMobileMenu() {
+                const isActive = sidebarNav.classList.contains('mobile-show');
+                
+                if (isActive) {
+                    sidebarNav.classList.remove('mobile-show');
+                    logoutContainer.classList.remove('mobile-show');
+                    mobileOverlay.classList.remove('show');
+                    document.body.style.overflow = '';
+                    // Close any open dropdowns when closing mobile menu
+                    closeAllDropdowns();
+                } else {
+                    sidebarNav.classList.add('mobile-show');
+                    logoutContainer.classList.add('mobile-show');
+                    mobileOverlay.classList.add('show');
+                    document.body.style.overflow = 'hidden';
+                }
+            }
+
+            // Close all dropdowns
+            function closeAllDropdowns() {
+                if (pruneDropdown) pruneDropdown.classList.remove('show');
+                if (projectDropdown) projectDropdown.classList.remove('show');
+                if (pruneLink) pruneLink.parentElement.classList.remove('active');
+                if (projectLink) projectLink.parentElement.classList.remove('active');
+                activeDropdown = null;
+            }
+
+            // Toggle dropdown functionality
+            function toggleDropdown(link, dropdown) {
+                // If this dropdown is already active, close it
+                if (activeDropdown === dropdown) {
+                    dropdown.classList.remove('show');
+                    link.parentElement.classList.remove('active');
+                    activeDropdown = null;
+                } else {
+                    // Close any other open dropdown
+                    closeAllDropdowns();
+                    
+                    // Open this dropdown
+                    dropdown.classList.add('show');
+                    link.parentElement.classList.add('active');
+                    activeDropdown = dropdown;
+                }
+            }
+
+            // Close mobile menu when clicking overlay
+            if (mobileOverlay) {
+                mobileOverlay.addEventListener('click', function() {
+                    toggleMobileMenu();
+                });
+            }
+
+            // Prune dropdown functionality
+            if (pruneLink && pruneDropdown) {
+                pruneLink.addEventListener('click', function(e) {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    toggleDropdown(pruneLink, pruneDropdown);
+                });
+            }
+
+            // Project dropdown functionality
+            if (projectLink && projectDropdown) {
+                projectLink.addEventListener('click', function(e) {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    toggleDropdown(projectLink, projectDropdown);
+                });
+            }
+
+            // Hamburger menu functionality
+            if (hamburger && sidebarNav && logoutContainer) {
+                hamburger.addEventListener('click', function(e) {
+                    e.stopPropagation();
+                    toggleMobileMenu();
                 });
                 
-                actualFileInput.addEventListener('change', function(e) {
-                    if (this.files && this.files[0]) {
-                        const reader = new FileReader();
-                        reader.onload = function(e) {
-                            const container = document.querySelector('.profile-picture-container');
-                            container.innerHTML = `
-                                <img src="${e.target.result}" alt="Profile Picture" class="profile-picture">
-                                <div class="profile-picture-overlay">
-                                    <i class="fas fa-camera"></i>
-                                </div>
-                                <input type="file" name="profile_image" accept="image/*" hidden id="profilePictureInput"/>
-                            `;
-                            // Reattach event listener to new overlay
-                            container.querySelector('.profile-picture-overlay').addEventListener('click', () => {
-                                actualFileInput.click();
-                            });
-                        };
-                        reader.readAsDataURL(this.files[0]);
+                hamburger.addEventListener('keypress', function(e) { 
+                    if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        toggleMobileMenu();
                     }
                 });
             }
 
-            // Password strength indicator
-            const passwordInput = document.getElementById('new_password');
-            const strengthMeter = document.querySelector('.password-strength');
-            
-            if (passwordInput && strengthMeter) {
-                passwordInput.addEventListener('input', function() {
-                    const password = this.value;
-                    let strength = 0;
-                    
-                    if (password.length >= 8) strength++;
-                    if (password.match(/[a-z]/) && password.match(/[A-Z]/)) strength++;
-                    if (password.match(/\d/)) strength++;
-                    if (password.match(/[^a-zA-Z\d]/)) strength++;
+            // Close dropdowns when clicking outside
+            document.addEventListener('click', function(e) {
+                // Check if click is outside any dropdown
+                const isClickInsidePrune = pruneLink && (pruneLink.contains(e.target) || pruneDropdown.contains(e.target));
+                const isClickInsideProject = projectLink && (projectLink.contains(e.target) || projectDropdown.contains(e.target));
+                
+                if (!isClickInsidePrune && !isClickInsideProject) {
+                    closeAllDropdowns();
+                }
+            });
 
-                    strengthMeter.className = 'password-strength';
-                    if (strength <= 2) {
-                        strengthMeter.classList.add('strength-weak');
-                    } else if (strength === 3) {
-                        strengthMeter.classList.add('strength-medium');
-                    } else {
-                        strengthMeter.classList.add('strength-strong');
+            // FIXED: Search functionality - Check if elements exist before using them
+            const searchInput = document.getElementById('searchInput');
+            const clearSearch = document.getElementById('clearSearch');
+            
+            // Only initialize search if the elements exist
+            if (searchInput && clearSearch) {
+                const tableRows = document.querySelectorAll('table tbody tr');
+
+                function performSearch(searchTerm) {
+                    searchTerm = searchTerm.toLowerCase();
+                    
+                    // Search in table rows
+                    tableRows.forEach(row => {
+                        const text = row.textContent.toLowerCase();
+                        if (text.includes(searchTerm)) {
+                            row.style.display = '';
+                        } else {
+                            row.style.display = 'none';
+                        }
+                    });
+
+                    // Show/hide clear button
+                    clearSearch.style.display = searchTerm ? 'block' : 'none';
+                }
+
+                // Search input event
+                searchInput.addEventListener('input', function() {
+                    performSearch(this.value);
+                });
+
+                // Clear search
+                clearSearch.addEventListener('click', function() {
+                    if (searchInput) {
+                        searchInput.value = '';
+                        performSearch('');
+                        searchInput.focus();
+                    }
+                });
+
+                // Initial state
+                performSearch('');
+            }
+
+            // Handle window resize
+            window.addEventListener('resize', function() {
+                if (window.innerWidth >= 992) {
+                    // On desktop, ensure mobile menu is closed
+                    sidebarNav.classList.remove('mobile-show');
+                    logoutContainer.classList.remove('mobile-show');
+                    mobileOverlay.classList.remove('show');
+                    document.body.style.overflow = '';
+                }
+            });
+
+            // Profile picture upload preview - FIXED: Single file input approach
+            const profilePictureContainer = document.getElementById('profilePictureContainer');
+            const actualFileInput = document.getElementById('actualFileInput');
+            
+            if (profilePictureContainer && actualFileInput) {
+                // Click on container triggers the single file input
+                profilePictureContainer.addEventListener('click', () => {
+                    actualFileInput.click();
+                });
+                
+                // Handle file selection and preview
+                actualFileInput.addEventListener('change', function(e) {
+                    if (this.files && this.files[0]) {
+                        const reader = new FileReader();
+                        reader.onload = function(e) {
+                            const container = document.getElementById('profilePictureContainer');
+                            const existingImage = document.getElementById('profileImage');
+                            const defaultIcon = document.getElementById('defaultProfileIcon');
+                            
+                            if (existingImage) {
+                                existingImage.src = e.target.result;
+                            } else if (defaultIcon) {
+                                defaultIcon.style.display = 'none';
+                                const newImg = document.createElement('img');
+                                newImg.src = e.target.result;
+                                newImg.alt = 'Profile Picture';
+                                newImg.className = 'profile-picture';
+                                newImg.id = 'profileImage';
+                                container.insertBefore(newImg, container.querySelector('.profile-picture-overlay'));
+                            }
+                        };
+                        reader.readAsDataURL(this.files[0]);
                     }
                 });
             }
@@ -1946,7 +2101,7 @@
                 });
             });
 
-            // Two-factor authentication toggle
+            // Password Change Two-factor authentication toggle
             const twoFactorToggle = document.getElementById('twoFactorToggle');
             if (twoFactorToggle) {
                 twoFactorToggle.addEventListener('change', function() {
@@ -1970,12 +2125,12 @@
                 });
             }
 
-            // Query notifications toggle
-            const queryNotificationsToggle = document.querySelector('.query-notifications-toggle');
-            if (queryNotificationsToggle) {
-                queryNotificationsToggle.addEventListener('change', function() {
+            // Login Two-factor authentication toggle
+            const loginTwoFactorToggle = document.getElementById('loginTwoFactorToggle');
+            if (loginTwoFactorToggle) {
+                loginTwoFactorToggle.addEventListener('change', function() {
                     const formData = new FormData();
-                    formData.append('toggle_query_notifications', '1');
+                    formData.append('toggle_login_2fa', '1');
                     formData.append('enable', this.checked.toString());
 
                     fetch('settings.php', {
@@ -1988,7 +2143,7 @@
                         window.location.reload();
                     }).catch(error => {
                         console.error('Error:', error);
-                        alert('Error updating query notifications status');
+                        alert('Error updating login two-factor authentication status');
                         this.checked = !this.checked; // Revert the toggle
                     });
                 });
@@ -2020,16 +2175,17 @@
 
             // Activity filtering
             const filterDropdown = document.querySelector('.dropdown-menu');
-            if (filterDropdown) {
+            const activityTableBody = document.getElementById('activityTableBody');
+            
+            if (filterDropdown && activityTableBody) {
                 filterDropdown.querySelectorAll('.dropdown-item').forEach(item => {
                     item.addEventListener('click', function(e) {
-                    e.preventDefault();
-                        const filterType = this.dataset.filter;
+                        e.preventDefault();
+                        const filterType = this.getAttribute('data-filter');
                         
                         // Update dropdown button text
-                        document.querySelector('#filterDropdown').innerHTML = `
-                            <i class="fas fa-filter me-2"></i>${this.textContent}
-                        `;
+                        const filterButton = document.getElementById('filterDropdown');
+                        filterButton.innerHTML = `<i class="fas fa-filter me-2"></i>${this.textContent}`;
                         
                         // Update active state
                         filterDropdown.querySelectorAll('.dropdown-item').forEach(el => {
@@ -2038,15 +2194,41 @@
                         this.classList.add('active');
                         
                         // Filter table rows
-                        const rows = document.querySelectorAll('tbody tr');
+                        const rows = activityTableBody.querySelectorAll('tr');
+                        let visibleCount = 0;
+                        
                         rows.forEach(row => {
-                            const activityType = row.dataset.activityType;
+                            const activityType = row.getAttribute('data-activity-type');
+                            
                             if (filterType === 'all') {
                                 row.style.display = '';
+                                visibleCount++;
                             } else {
-                                row.style.display = activityType.includes(filterType.toLowerCase()) ? '' : 'none';
+                                if (activityType === filterType) {
+                                    row.style.display = '';
+                                    visibleCount++;
+                                } else {
+                                    row.style.display = 'none';
+                                }
                             }
                         });
+                        
+                        // Show message if no results
+                        const existingMessage = activityTableBody.querySelector('.no-results-message');
+                        if (existingMessage) {
+                            existingMessage.remove();
+                        }
+                        
+                        if (visibleCount === 0) {
+                            const noResultsRow = document.createElement('tr');
+                            noResultsRow.className = 'no-results-message';
+                            noResultsRow.innerHTML = `
+                                <td colspan="5" class="text-center text-muted">
+                                    No activities found for the selected filter
+                                </td>
+                            `;
+                            activityTableBody.appendChild(noResultsRow);
+                        }
                     });
                 });
             }
@@ -2054,90 +2236,6 @@
             // Initialize tooltips
             const tooltips = document.querySelectorAll('[data-bs-toggle="tooltip"]');
             tooltips.forEach(tooltip => new bootstrap.Tooltip(tooltip));
-
-            // Password validation
-            const newPassword = document.getElementById('new_password');
-            const confirmPassword = document.getElementById('confirm_password');
-            const requirements = document.querySelector('.password-requirements');
-            const requirementItems = document.querySelectorAll('.requirement');
-            const matchMessage = document.querySelector('.password-match-message');
-            const submitButton = document.getElementById('updatePasswordBtn');
-
-            function validatePassword(password) {
-                const validations = {
-                    length: password.length >= 6,
-                    number: /\d/.test(password),
-                    letter: /[a-zA-Z]/.test(password),
-                    special: /[!@#$%^&*(),.?":{}|<>]/.test(password)
-                };
-
-                let allValid = true;
-                requirementItems.forEach(req => {
-                    const type = req.dataset.requirement;
-                    const icon = req.querySelector('i');
-                    if (validations[type]) {
-                        icon.classList.remove('fa-times-circle', 'text-danger');
-                        icon.classList.add('fa-check-circle', 'text-success');
-                    } else {
-                        allValid = false;
-                        icon.classList.remove('fa-check-circle', 'text-success');
-                        icon.classList.add('fa-times-circle', 'text-danger');
-                    }
-                });
-
-                // Show/hide requirements based on validation state
-                if (password.length === 0) {
-                    requirements.classList.add('d-none');
-                } else if (!allValid) {
-                    requirements.classList.remove('d-none');
-                } else {
-                    setTimeout(() => requirements.classList.add('d-none'), 1000); // Hide after 1 second if all valid
-                }
-
-                return allValid;
-            }
-
-            function checkPasswordMatch() {
-                const password = newPassword.value;
-                const confirmValue = confirmPassword.value;
-
-                if (confirmValue === '') {
-                    matchMessage.textContent = '';
-                    matchMessage.className = 'password-match-message mt-2 small';
-                    return false;
-                } else if (password === confirmValue) {
-                    matchMessage.textContent = '✓ Passwords match';
-                    matchMessage.className = 'password-match-message mt-2 small match';
-                    return true;
-                } else {
-                    matchMessage.textContent = '✗ Passwords do not match';
-                    matchMessage.className = 'password-match-message mt-2 small mismatch';
-                    return false;
-                }
-            }
-
-            // Enable submit button when all validations pass
-            function updateSubmitButton() {
-                const currentPassword = document.querySelector('input[name="current_password"]').value;
-                const isPasswordValid = validatePassword(newPassword.value);
-                const doPasswordsMatch = checkPasswordMatch();
-                
-                submitButton.disabled = !(currentPassword && isPasswordValid && doPasswordsMatch);
-            }
-
-            // Show requirements when password field is focused
-            if (newPassword) {
-                newPassword.addEventListener('focus', function() {
-                    if (this.value.length > 0) {
-                        requirements.classList.remove('d-none');
-                    }
-                });
-
-                // Add input event listeners
-                newPassword.addEventListener('input', updateSubmitButton);
-                confirmPassword.addEventListener('input', updateSubmitButton);
-                document.querySelector('input[name="current_password"]').addEventListener('input', updateSubmitButton);
-            }
 
             // OTP Input Handling
             const otpInputs = document.querySelectorAll('.otp-inputs input');
@@ -2201,7 +2299,7 @@
                     // Restrict to numbers only on keypress
                     input.addEventListener('keypress', function(e) {
                         if (e.key < '0' || e.key > '9') {
-                    e.preventDefault();
+                            e.preventDefault();
                         }
                     });
 
@@ -2241,147 +2339,6 @@
                                 input.value = ''; // Clear remaining fields
                             }
                         });
-                    }
-                });
-            }
-
-            // Form validation functions
-            function validateFullName(name) {
-                // Name should be 2-50 characters, only letters, spaces, and hyphens
-                const nameRegex = /^[A-Za-z\s-]{2,50}$/;
-                if (!name) {
-                    return { isValid: false, message: 'Full name is required' };
-                }
-                if (!nameRegex.test(name)) {
-                    return { isValid: false, message: 'Name should contain only letters, spaces, and hyphens (2-50 characters)' };
-                }
-                return { isValid: true, message: 'Valid name' };
-            }
-
-            function validateEmail(email) {
-                // Basic email validation
-                const emailRegex = /^[a-zA-Z0-9._-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/;
-                const allowedDomains = ['gmail.com', 'hotmail.com', 'yahoo.com', 'outlook.com', 'icloud.com'];
-                
-                if (!email) {
-                    return { isValid: false, message: 'Email is required' };
-                }
-                if (!emailRegex.test(email)) {
-                    return { isValid: false, message: 'Invalid email format' };
-                }
-                
-                const domain = email.split('@')[1];
-                if (!allowedDomains.includes(domain)) {
-                    return { isValid: false, message: 'Please use a valid email domain (gmail.com, hotmail.com, etc.)' };
-                }
-                
-                return { isValid: true, message: 'Valid email' };
-            }
-
-            function validatePhone(phone) {
-                // Phone number should be 10 digits, optionally with country code
-                const phoneRegex = /^(\+\d{1,3}[-\s]?)?\d{10}$/;
-                if (!phone) {
-                    return { isValid: true, message: '' }; // Phone is optional
-                }
-                if (!phoneRegex.test(phone.replace(/[\s()-]/g, ''))) {
-                    return { isValid: false, message: 'Invalid phone number format (10 digits, optional country code)' };
-                }
-                return { isValid: true, message: 'Valid phone number' };
-            }
-
-            function setupFieldValidation(inputId, validationFunction, feedbackId) {
-                const input = document.getElementById(inputId);
-                const feedback = document.getElementById(feedbackId);
-                
-                if (input && feedback) {
-                    input.addEventListener('input', function() {
-                        const result = validationFunction(this.value.trim());
-                        
-                        // Remove all existing classes
-                        this.classList.remove('is-valid', 'is-invalid');
-                        
-                        // Add appropriate class based on validation
-                        if (this.value.trim()) {
-                            this.classList.add(result.isValid ? 'is-valid' : 'is-invalid');
-                        }
-                        
-                        // Update feedback message
-                        feedback.textContent = result.message;
-                        feedback.style.color = result.isValid ? '#198754' : '#dc3545';
-                        feedback.style.display = this.value.trim() ? 'block' : 'none';
-                    });
-                }
-            }
-
-            // Setup validation for each field
-            setupFieldValidation('fullName', validateFullName, 'fullNameFeedback');
-            setupFieldValidation('email', validateEmail, 'emailFeedback');
-            setupFieldValidation('phoneNumber', validatePhone, 'phoneFeedback');
-
-            // Form submission validation
-            const profileForm = document.getElementById('profileForm');
-            if (profileForm) {
-                profileForm.addEventListener('submit', function(e) {
-                    const fullName = document.getElementById('fullName').value.trim();
-                    const email = document.getElementById('email').value.trim();
-                    const phone = document.getElementById('phoneNumber').value.trim();
-                    
-                    const nameValidation = validateFullName(fullName);
-                    const emailValidation = validateEmail(email);
-                    const phoneValidation = validatePhone(phone);
-                    
-                    if (!nameValidation.isValid || !emailValidation.isValid || !phoneValidation.isValid) {
-                        e.preventDefault();
-                        
-                        if (!nameValidation.isValid) {
-                            document.getElementById('fullName').classList.add('is-invalid');
-                        }
-                        if (!emailValidation.isValid) {
-                            document.getElementById('email').classList.add('is-invalid');
-                        }
-                        if (!phoneValidation.isValid) {
-                            document.getElementById('phoneNumber').classList.add('is-invalid');
-                        }
-                    }
-                });
-            }
-        });
-
-        document.addEventListener('DOMContentLoaded', function() {
-            const pruneLink = document.getElementById('pruneManagerLink');
-            const pruneDropdown = document.getElementById('pruneDropdownMenu');
-
-            if (pruneLink && pruneDropdown) {
-                pruneLink.addEventListener('click', function(e) {
-                    e.preventDefault();
-                    pruneDropdown.classList.toggle('show');
-                });
-
-                // Optional: close dropdown when clicking outside
-                document.addEventListener('click', function(e) {
-                    if (!pruneLink.contains(e.target) && !pruneDropdown.contains(e.target)) {
-                        pruneDropdown.classList.remove('show');
-                    }
-                });
-            }
-
-            // Project dropdown logic
-            const projectParent = document.querySelector('.project-dropdown-parent');
-            const projectLink = document.getElementById('projectManagerLink');
-            const projectDropdown = document.getElementById('projectDropdownMenu');
-
-            if (projectParent && projectLink && projectDropdown) {
-                projectLink.addEventListener('click', function(e) {
-                    e.preventDefault();
-                    projectParent.classList.toggle('open');
-                    projectDropdown.classList.toggle('show');
-                });
-
-                document.addEventListener('click', function(e) {
-                    if (!projectParent.contains(e.target)) {
-                        projectParent.classList.remove('open');
-                        projectDropdown.classList.remove('show');
                     }
                 });
             }

@@ -79,7 +79,10 @@ if (isset($_SESSION['form_submitted'])) {
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="theme-color" content="#00a859">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <title>Leaf & Roots - Professional Landscaping Services</title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
@@ -111,11 +114,23 @@ if (isset($_SESSION['form_submitted'])) {
         
         .hero {
             background: linear-gradient(135deg, rgba(0, 168, 89, 0.9) 0%, rgba(76, 175, 80, 0.9) 100%),
-                        url('background1.webp') center/cover;
+                        url('background1.webp') center/cover no-repeat;
             min-height: 100vh;
             display: flex;
             align-items: center;
             color: white;
+            padding: 80px 0;
+        }
+        
+        .hero-content {
+            position: relative;
+            z-index: 2;
+        }
+        
+        .hero-buttons {
+            display: flex;
+            gap: 1rem;
+            margin-top: 2rem;
         }
         
         .hero h1 {
@@ -136,6 +151,13 @@ if (isset($_SESSION['form_submitted'])) {
             padding: 0.75rem 2rem;
             border-radius: 50px;
             font-weight: 600;
+            transition: all 0.3s ease;
+        }
+        
+        .btn-primary:hover, .btn-primary:focus {
+            background: #008f4c;
+            transform: translateY(-2px);
+            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.2);
         }
         
         .btn-outline-light {
@@ -144,6 +166,13 @@ if (isset($_SESSION['form_submitted'])) {
             padding: 0.75rem 2rem;
             border-radius: 50px;
             font-weight: 600;
+            transition: all 0.3s ease;
+        }
+        
+        .btn-outline-light:hover, .btn-outline-light:focus {
+            background: rgba(255, 255, 255, 0.1);
+            transform: translateY(-2px);
+            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.1);
         }
         
         .section-title {
@@ -160,12 +189,14 @@ if (isset($_SESSION['form_submitted'])) {
         
         .service-card {
             background: white;
-            padding: 2.5rem 2rem;
-            border-radius: 20px;
+            padding: 2rem 1.5rem;
+            border-radius: 15px;
             text-align: center;
-            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.1);
+            box-shadow: 0 5px 20px rgba(0, 0, 0, 0.08);
             transition: all 0.3s ease;
             height: 100%;
+            margin-bottom: 1.5rem;
+            border: 1px solid rgba(0, 0, 0, 0.05);
         }
         
         .service-card:hover {
@@ -192,9 +223,129 @@ if (isset($_SESSION['form_submitted'])) {
             padding: 3rem 0 1rem;
         }
         
-        @media (max-width: 768px) {
+        /* Base Mobile Styles */
+        @media (max-width: 767.98px) {
+            /* Typography */
+            html {
+                font-size: 15px;
+            }
+            
+            /* Hero Section */
+            .hero {
+                min-height: 80vh;
+                padding: 100px 0 60px;
+                text-align: center;
+            }
+            
+            .hero h1 {
+                font-size: 2.2rem;
+                line-height: 1.2;
+                margin-bottom: 1rem;
+            }
+            
+            .hero p {
+                font-size: 1rem;
+                margin-bottom: 1.5rem;
+            }
+            
+            .hero-buttons {
+                display: flex;
+                flex-direction: column;
+                gap: 1rem;
+                max-width: 300px;
+                margin: 0 auto;
+            }
+            
+            .btn, .btn-outline-light {
+                width: 100%;
+                padding: 0.8rem 1.5rem;
+                font-size: 1rem;
+            }
+            
+            /* Navigation */
+            .navbar {
+                padding: 0.75rem 1rem;
+            }
+            
+            .navbar-brand {
+                font-size: 1.5rem;
+            }
+            
+            .navbar-toggler {
+                padding: 0.25rem 0.5rem;
+                font-size: 1.25rem;
+            }
+            
+            /* Section Titles */
+            .section-title h2 {
+                font-size: 1.8rem;
+                margin-bottom: 0.75rem;
+            }
+            
+            .section-title p {
+                font-size: 1rem;
+                padding: 0 1rem;
+            }
+            
+            /* Service Cards */
+            .service-card {
+                margin-bottom: 1.5rem;
+                padding: 1.5rem 1rem;
+            }
+            
+            .service-icon {
+                width: 70px;
+                height: 70px;
+                font-size: 1.75rem;
+            }
+            
+            /* Contact Form */
+            .contact-form {
+                padding: 1.5rem;
+            }
+            
+            .form-control, .form-select {
+                padding: 0.75rem;
+                font-size: 1rem;
+            }
+            
+            /* Footer */
+            .footer {
+                text-align: center;
+                padding: 2rem 0 1rem;
+            }
+            
+            .footer .col-md-6 {
+                margin-bottom: 1.5rem;
+            }
+        }
+        
+        /* Small devices (landscape phones, 576px and up) */
+        @media (min-width: 576px) and (max-width: 767.98px) {
             .hero h1 {
                 font-size: 2.5rem;
+            }
+            
+            .hero-buttons {
+                flex-direction: row;
+                justify-content: center;
+                max-width: 100%;
+            }
+            
+            .btn, .btn-outline-light {
+                width: auto;
+                min-width: 160px;
+            }
+        }
+        
+        /* Medium devices (tablets, 768px and up) */
+        @media (min-width: 768px) and (max-width: 991.98px) {
+            .hero h1 {
+                font-size: 2.8rem;
+            }
+            
+            .service-card {
+                padding: 2rem 1.5rem;
             }
         }
     </style>
@@ -250,8 +401,8 @@ if (isset($_SESSION['form_submitted'])) {
                     </div>
                 </div>
                 <div class="col-lg-6">
-                    <div class="text-center">
-                        <img src="pic1.webp" alt="Landscaping" class="img-fluid rounded" style="max-width: 500px;">
+                    <div class="hero-image-container">
+                        <img src="pic1.webp" alt="Landscaping" class="img-fluid rounded">
                     </div>
                 </div>
             </div>
@@ -334,7 +485,7 @@ if (isset($_SESSION['form_submitted'])) {
                     <p class="mb-4">From initial design to ongoing maintenance, we provide comprehensive solutions that enhance the beauty and value of your property while promoting environmental sustainability.</p>
                     <a href="#contact" class="btn btn-primary">Learn More</a>
                 </div>
-                <div class="col-lg-6">
+                <div class="col-lg-6 about-image">
                     <img src="pic2.webp" alt="About Us" class="img-fluid rounded">
                 </div>
             </div>

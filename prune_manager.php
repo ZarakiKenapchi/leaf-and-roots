@@ -101,12 +101,33 @@
             box-shadow: 0 0 20px rgba(0, 0, 0, 0.05);
             border-right: 1px solid rgba(0, 0, 0, 0.05);
             z-index: 1040;
+            overflow-y: auto;
         }
+        .sidebar-header {
+            display: none;
+            align-items: center;
+            justify-content: space-between;
+            margin-bottom: 1rem;
+        }
+        .hamburger {
+            display: none;
+            font-size: 1.5rem;
+            cursor: pointer;
+            color: var(--primary-color);
+            padding: 8px 10px;
+            border-radius: 8px;
+            transition: background 0.2s ease;
+        }
+        .hamburger:hover { background: #f3f6f4; }
         .sidebar .nav-link {
             color: var(--dark-color);
             margin: 8px 0;
             border-radius: 10px;
             transition: all 0.3s ease;
+            position: relative;
+            display: flex;
+            align-items: center;
+            cursor: pointer;
         }
         .sidebar .nav-link:hover, .sidebar .nav-link.active {
             background-color: var(--secondary-color);
@@ -122,6 +143,7 @@
             min-height: 100vh;
             transition: margin-left 0.3s;
         }
+        
         @media (max-width: 991.98px) {
             .sidebar {
                 position: static;
@@ -129,11 +151,44 @@
                 min-width: unset;
                 max-width: unset;
                 height: auto;
+                position: relative;
             }
             .main-content {
                 margin-left: 0;
             }
+            .sidebar-header { 
+                display: flex; 
+                padding: 1rem 1rem 0;
+            }
+            .hamburger { 
+                display: block; 
+            }
+            .sidebar .nav.flex-column { 
+                display: none; 
+                padding: 0 1rem;
+            }
+            .sidebar .nav.flex-column.mobile-show { 
+                display: flex !important; 
+            }
+            .logout-container { 
+                display: none; 
+                position: static; 
+                padding: 1rem;
+                margin-top: 0;
+            }
+            .logout-container.mobile-show { 
+                display: block !important; 
+            }
+            .sidebar-dropdown-menu {
+                position: static;
+                box-shadow: none;
+                border: none;
+                padding-left: 1.5rem;
+            }
+            .mb-4.d-flex.align-items-center.justify-content-center { display: none !important; }
+            .mb-0.text-center { display: none !important; }
         }
+
         .card {
             border: 1px solid #e0e0e0;
             border-radius: 14px;
@@ -203,6 +258,13 @@
             right: 0;
             padding: 0 1.5rem;
             margin-top: auto;
+        }
+
+        @media (max-width: 991.98px) {
+            .logout-container {
+                position: static;
+                padding: 1rem;
+            }
         }
 
         .logout-btn {
@@ -283,14 +345,45 @@
         .nav-link:hover .notification-badge {
             transform: scale(1.1);
         }
+
+        /* Mobile menu overlay */
+        .mobile-menu-overlay {
+            display: none;
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.5);
+            z-index: 1039;
+        }
+        .mobile-menu-overlay.show {
+            display: block;
+        }
     </style>
 </head>
 <body>
     <div class="container-fluid">
         <div class="row">
+            <!-- Mobile Menu Overlay -->
+            <div class="mobile-menu-overlay" id="mobileMenuOverlay"></div>
+            
             <!-- Sidebar -->
             <div class="col-md-3 col-lg-2 px-0 sidebar">
                 <div class="p-4">
+                    <div class="sidebar-header">
+                        <div class="d-flex align-items-center">
+                            <div style="background:#fff; border-radius:12px; box-shadow:0 2px 8px rgba(0,0,0,0.08); padding:12px 18px; display:flex; flex-direction:column; align-items:center; min-width:90px;">
+                                <span style="font-size:1.5rem; font-weight:700; color:var(--primary-color); line-height:1;">leaf</span>
+                                <span style="font-size:1.1rem; font-weight:700; color:var(--primary-color); line-height:1;">
+                                    <span style="font-size:0.9rem; font-weight:600;">&amp;</span> root
+                                </span>
+                            </div>
+                        </div>
+                        <div class="hamburger" id="pruneHamburger" aria-label="Toggle navigation" tabindex="0">
+                            <i class="fas fa-bars"></i>
+                        </div>
+                    </div>
                     <div class="mb-4 d-flex align-items-center justify-content-center">
                         <div style="background:#fff; border-radius:12px; box-shadow:0 2px 8px rgba(0,0,0,0.08); padding:12px 18px; display:flex; flex-direction:column; align-items:center; min-width:90px;">
                             <span style="font-size:1.5rem; font-weight:700; color:var(--primary-color); line-height:1;">leaf</span>
@@ -300,7 +393,7 @@
                         </div>
                     </div>
                     <h4 class="mb-0 text-center" style="font-weight:700; color:var(--primary-color); letter-spacing:1px;">Leaf and Roots</h4>
-                    <ul class="nav flex-column">
+                    <ul class="nav flex-column" id="pruneSidebarNav">
                         <li class="nav-item">
                             <a class="nav-link" href="admindashboard.php"><i class="fas fa-home me-2"></i>Dashboard</a>
                         </li>
@@ -314,11 +407,11 @@
                             <a class="nav-link<?php echo ($current_page == 'prune_manager.php') ? ' active' : ''; ?>" href="prune_manager.php" id="pruneManagerLink" aria-haspopup="true" aria-expanded="false" tabindex="0">
                                 <i class="fas fa-scissors me-2"></i>Prune Manager
                             </a>
-                        </li>
-                        <li class="sidebar-dropdown-menu" id="pruneDropdownMenu">
-                            <a href="prune_manager.php?section=plant" class="dropdown-item<?php echo ($section == 'plant') ? ' active' : ''; ?>" role="menuitem" tabindex="0"><i class="fas fa-seedling me-2"></i>Plant Management</a>
-                            <a href="prune_manager.php?section=category" class="dropdown-item<?php echo ($section == 'category') ? ' active' : ''; ?>" role="menuitem" tabindex="0"><i class="fas fa-tag me-2"></i>Category Management</a>
-                            <a href="staff_management.php?section=staff" class="dropdown-item<?php echo ($section == 'staff') ? ' active' : ''; ?>" role="menuitem" tabindex="0"><i class="fas fa-user-friends me-2"></i>Staff Management</a>
+                            <div class="sidebar-dropdown-menu" id="pruneDropdownMenu">
+                                <a href="prune_manager.php?section=plant" class="dropdown-item<?php echo ($section == 'plant') ? ' active' : ''; ?>" role="menuitem" tabindex="0"><i class="fas fa-seedling me-2"></i>Plant Management</a>
+                                <a href="prune_manager.php?section=category" class="dropdown-item<?php echo ($section == 'category') ? ' active' : ''; ?>" role="menuitem" tabindex="0"><i class="fas fa-tag me-2"></i>Category Management</a>
+                                <a href="staff_management.php?section=staff" class="dropdown-item<?php echo ($section == 'staff') ? ' active' : ''; ?>" role="menuitem" tabindex="0"><i class="fas fa-user-friends me-2"></i>Staff Management</a>
+                            </div>
                         </li>
                         <li class="nav-item project-dropdown-parent">
                             <a class="nav-link" href="#" id="projectManagerLink" aria-haspopup="true" aria-expanded="false" tabindex="0">
@@ -344,7 +437,7 @@
                             <a class="nav-link" href="settings.php"><i class="fas fa-cog me-2"></i>Settings</a>
                         </li>
                     </ul>
-                    <div class="logout-container">
+                    <div class="logout-container" id="pruneLogoutContainer">
                         <a href="logout.php" class="logout-btn">
                             <i class="fas fa-sign-out-alt"></i>
                             <span class="btn-text">Logout</span>
@@ -601,115 +694,180 @@
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
     <script>
         document.addEventListener('DOMContentLoaded', function() {
-            // Plants search functionality
-            const plantSearchInput = document.getElementById('plantSearchInput');
-            const plantTableRows = document.querySelectorAll('#plantsTable tbody tr');
-
-            plantSearchInput.addEventListener('input', function() {
-                const searchTerm = this.value.toLowerCase();
-                let hasVisiblePlants = false;
-
-                plantTableRows.forEach(row => {
-                    const plantName = row.querySelector('td:nth-child(2)')?.textContent.toLowerCase();
-                    const category = row.querySelector('td:nth-child(3)')?.textContent.toLowerCase();
-                    const addedBy = row.querySelector('td:nth-child(7)')?.textContent.toLowerCase();
-                    
-                    if (!row.classList.contains('no-results') && (plantName?.includes(searchTerm) || category?.includes(searchTerm) || addedBy?.includes(searchTerm))) {
-                        row.style.display = '';
-                        hasVisiblePlants = true;
-                    } else if (!row.classList.contains('no-results')) {
-                        row.style.display = 'none';
-                    }
-                });
-
-                // Handle no matches message for plants
-                const noMatchesRow = document.getElementById('noPlantMatches');
-                if (!hasVisiblePlants) {
-                    if (!noMatchesRow) {
-                        const tbody = document.querySelector('#plantsTable tbody');
-                        const newRow = document.createElement('tr');
-                        newRow.id = 'noPlantMatches';
-                        newRow.classList.add('no-results');
-                        newRow.innerHTML = '<td colspan="8" class="text-center">No matches found</td>';
-                        tbody.appendChild(newRow);
-                    }
-                } else if (noMatchesRow) {
-                    noMatchesRow.remove();
-                }
-            });
-
-            // Categories search functionality
-            const categorySearchInput = document.getElementById('categorySearchInput');
-            const categoryTableRows = document.querySelectorAll('#categoriesTable tbody tr');
-
-            categorySearchInput.addEventListener('input', function() {
-                const searchTerm = this.value.toLowerCase();
-                let hasVisibleCategories = false;
-
-                categoryTableRows.forEach(row => {
-                    const categoryName = row.querySelector('td:nth-child(2)')?.textContent.toLowerCase();
-                    const addedBy = row.querySelector('td:nth-child(4)')?.textContent.toLowerCase();
-                    
-                    if (!row.classList.contains('no-results') && (categoryName?.includes(searchTerm) || addedBy?.includes(searchTerm))) {
-                        row.style.display = '';
-                        hasVisibleCategories = true;
-                    } else if (!row.classList.contains('no-results')) {
-                        row.style.display = 'none';
-                    }
-                });
-
-                // Handle no matches message for categories
-                const noMatchesRow = document.getElementById('noCategoryMatches');
-                if (!hasVisibleCategories) {
-                    if (!noMatchesRow) {
-                        const tbody = document.querySelector('#categoriesTable tbody');
-                        const newRow = document.createElement('tr');
-                        newRow.id = 'noCategoryMatches';
-                        newRow.classList.add('no-results');
-                        newRow.innerHTML = '<td colspan="5" class="text-center">No matches found</td>';
-                        tbody.appendChild(newRow);
-                    }
-                } else if (noMatchesRow) {
-                    noMatchesRow.remove();
-                }
-            });
-
             const pruneLink = document.getElementById('pruneManagerLink');
             const pruneDropdown = document.getElementById('pruneDropdownMenu');
+            const projectLink = document.getElementById('projectManagerLink');
+            const projectDropdown = document.getElementById('projectDropdownMenu');
+            const hamburger = document.getElementById('pruneHamburger');
+            const sidebarNav = document.getElementById('pruneSidebarNav');
+            const logoutContainer = document.getElementById('pruneLogoutContainer');
+            const mobileOverlay = document.getElementById('mobileMenuOverlay');
+            const isMobile = window.innerWidth < 992;
 
+            // Mobile menu toggle function
+            function toggleMobileMenu() {
+                const isActive = sidebarNav.classList.contains('mobile-show');
+                
+                if (isActive) {
+                    sidebarNav.classList.remove('mobile-show');
+                    logoutContainer.classList.remove('mobile-show');
+                    mobileOverlay.classList.remove('show');
+                    document.body.style.overflow = '';
+                } else {
+                    sidebarNav.classList.add('mobile-show');
+                    logoutContainer.classList.add('mobile-show');
+                    mobileOverlay.classList.add('show');
+                    document.body.style.overflow = 'hidden';
+                }
+            }
+
+            // Close mobile menu when clicking overlay
+            if (mobileOverlay) {
+                mobileOverlay.addEventListener('click', function() {
+                    toggleMobileMenu();
+                });
+            }
+
+            // Prune dropdown functionality - WORKING ON BOTH MOBILE AND DESKTOP
             if (pruneLink && pruneDropdown) {
                 pruneLink.addEventListener('click', function(e) {
                     e.preventDefault();
+                    e.stopPropagation();
                     pruneDropdown.classList.toggle('show');
+                    
+                    // Close project dropdown if open
+                    if (projectDropdown.classList.contains('show')) {
+                        projectDropdown.classList.remove('show');
+                    }
                 });
+            }
 
-                // Optional: close dropdown when clicking outside
-                document.addEventListener('click', function(e) {
-                    if (!pruneLink.contains(e.target) && !pruneDropdown.contains(e.target)) {
+            // Project dropdown functionality - WORKING ON BOTH MOBILE AND DESKTOP
+            if (projectLink && projectDropdown) {
+                projectLink.addEventListener('click', function(e) {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    projectDropdown.classList.toggle('show');
+                    
+                    // Close prune dropdown if open
+                    if (pruneDropdown.classList.contains('show')) {
                         pruneDropdown.classList.remove('show');
                     }
                 });
             }
 
-            // Project dropdown logic
-            const projectParent = document.querySelector('.project-dropdown-parent');
-            const projectLink = document.getElementById('projectManagerLink');
-            const projectDropdown = document.getElementById('projectDropdownMenu');
-
-            if (projectParent && projectLink && projectDropdown) {
-                projectLink.addEventListener('click', function(e) {
-                    e.preventDefault();
-                    projectParent.classList.toggle('open');
-                    projectDropdown.classList.toggle('show');
+            // Hamburger menu functionality
+            if (hamburger && sidebarNav && logoutContainer) {
+                hamburger.addEventListener('click', function(e) {
+                    e.stopPropagation();
+                    toggleMobileMenu();
                 });
-
-                document.addEventListener('click', function(e) {
-                    if (!projectParent.contains(e.target)) {
-                        projectParent.classList.remove('open');
-                        projectDropdown.classList.remove('show');
+                
+                hamburger.addEventListener('keypress', function(e) { 
+                    if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        toggleMobileMenu();
                     }
                 });
             }
+
+            // Close dropdowns when clicking outside - WORKING ON BOTH MOBILE AND DESKTOP
+            document.addEventListener('click', function(e) {
+                if (!pruneLink.contains(e.target) && !pruneDropdown.contains(e.target)) {
+                    pruneDropdown.classList.remove('show');
+                }
+                if (!projectLink.contains(e.target) && !projectDropdown.contains(e.target)) {
+                    projectDropdown.classList.remove('show');
+                }
+            });
+
+            // Plants search functionality
+            const plantSearchInput = document.getElementById('plantSearchInput');
+            const plantTableRows = document.querySelectorAll('#plantsTable tbody tr');
+
+            if (plantSearchInput) {
+                plantSearchInput.addEventListener('input', function() {
+                    const searchTerm = this.value.toLowerCase();
+                    let hasVisiblePlants = false;
+
+                    plantTableRows.forEach(row => {
+                        const plantName = row.querySelector('td:nth-child(2)')?.textContent.toLowerCase();
+                        const category = row.querySelector('td:nth-child(3)')?.textContent.toLowerCase();
+                        const addedBy = row.querySelector('td:nth-child(7)')?.textContent.toLowerCase();
+                        
+                        if (!row.classList.contains('no-results') && (plantName?.includes(searchTerm) || category?.includes(searchTerm) || addedBy?.includes(searchTerm))) {
+                            row.style.display = '';
+                            hasVisiblePlants = true;
+                        } else if (!row.classList.contains('no-results')) {
+                            row.style.display = 'none';
+                        }
+                    });
+
+                    // Handle no matches message for plants
+                    const noMatchesRow = document.getElementById('noPlantMatches');
+                    if (!hasVisiblePlants) {
+                        if (!noMatchesRow) {
+                            const tbody = document.querySelector('#plantsTable tbody');
+                            const newRow = document.createElement('tr');
+                            newRow.id = 'noPlantMatches';
+                            newRow.classList.add('no-results');
+                            newRow.innerHTML = '<td colspan="8" class="text-center">No matches found</td>';
+                            tbody.appendChild(newRow);
+                        }
+                    } else if (noMatchesRow) {
+                        noMatchesRow.remove();
+                    }
+                });
+            }
+
+            // Categories search functionality
+            const categorySearchInput = document.getElementById('categorySearchInput');
+            const categoryTableRows = document.querySelectorAll('#categoriesTable tbody tr');
+
+            if (categorySearchInput) {
+                categorySearchInput.addEventListener('input', function() {
+                    const searchTerm = this.value.toLowerCase();
+                    let hasVisibleCategories = false;
+
+                    categoryTableRows.forEach(row => {
+                        const categoryName = row.querySelector('td:nth-child(2)')?.textContent.toLowerCase();
+                        const addedBy = row.querySelector('td:nth-child(4)')?.textContent.toLowerCase();
+                        
+                        if (!row.classList.contains('no-results') && (categoryName?.includes(searchTerm) || addedBy?.includes(searchTerm))) {
+                            row.style.display = '';
+                            hasVisibleCategories = true;
+                        } else if (!row.classList.contains('no-results')) {
+                            row.style.display = 'none';
+                        }
+                    });
+
+                    // Handle no matches message for categories
+                    const noMatchesRow = document.getElementById('noCategoryMatches');
+                    if (!hasVisibleCategories) {
+                        if (!noMatchesRow) {
+                            const tbody = document.querySelector('#categoriesTable tbody');
+                            const newRow = document.createElement('tr');
+                            newRow.id = 'noCategoryMatches';
+                            newRow.classList.add('no-results');
+                            newRow.innerHTML = '<td colspan="5" class="text-center">No matches found</td>';
+                            tbody.appendChild(newRow);
+                        }
+                    } else if (noMatchesRow) {
+                        noMatchesRow.remove();
+                    }
+                });
+            }
+
+            // Handle window resize
+            window.addEventListener('resize', function() {
+                if (window.innerWidth >= 992) {
+                    // On desktop, ensure mobile menu is closed
+                    sidebarNav.classList.remove('mobile-show');
+                    logoutContainer.classList.remove('mobile-show');
+                    mobileOverlay.classList.remove('show');
+                    document.body.style.overflow = '';
+                }
+            });
         });
 
         // Initialize tooltips

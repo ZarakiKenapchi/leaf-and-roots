@@ -328,8 +328,318 @@ if ($search || $category_filter) {
             color: white;
         }
 
-        @media (max-width: 768px) {
-            .hero-section {
+        /* Responsive Styles */
+        /* Section title for mobile */
+        .section-title {
+            font-size: 1.8rem;
+            margin-bottom: 1.5rem;
+        }
+
+        /* Filter controls */
+        .filter-container {
+            margin-bottom: 1.5rem;
+        }
+
+        .filter-select {
+            margin-bottom: 1rem;
+        }
+
+        @media (max-width: 1199.98px) {
+            .plant-card {
+                margin-bottom: 1.5rem;
+            }
+        }
+
+        @media (max-width: 991.98px) {
+            .section-title {
+                font-size: 1.6rem;
+                margin-bottom: 1.25rem;
+            }
+
+            .plant-card {
+                margin-bottom: 1.25rem;
+            }
+            
+            .plant-image {
+                height: 220px;
+            }
+            
+            .plant-title {
+                font-size: 1.1rem;
+            }
+            
+            .plant-description {
+                font-size: 0.85rem;
+                margin-bottom: 12px;
+                display: -webkit-box;
+                -webkit-line-clamp: 3;
+                -webkit-box-orient: vertical;
+                overflow: hidden;
+            }
+            
+            .plant-meta {
+                font-size: 0.75rem;
+            }
+
+            .filter-container {
+                display: flex;
+                flex-direction: column;
+            }
+
+            .filter-select {
+                width: 100%;
+                margin-bottom: 0.75rem;
+            }
+        }
+
+        @media (max-width: 767.98px) {
+            .plant-collection {
+                padding: 1.5rem 0;
+            }
+
+            .section-title {
+                font-size: 1.5rem;
+                text-align: center;
+                margin-bottom: 1.25rem;
+            }
+
+            .filter-container {
+                padding: 0 1rem;
+            }
+
+            .filter-select {
+                width: 100%;
+                margin-bottom: 0.75rem;
+            }
+
+            .plant-card {
+                margin-bottom: 1.25rem;
+                box-shadow: 0 2px 10px rgba(0, 0, 0, 0.08);
+                border-radius: 10px;
+                overflow: hidden;
+            }
+            
+            .plant-image {
+                height: 180px;
+                object-fit: cover;
+            }
+            
+            .plant-info {
+                padding: 12px 15px;
+            }
+            
+            .plant-title {
+                font-size: 1.1rem;
+                margin-bottom: 8px;
+                line-height: 1.3;
+            }
+            
+            .plant-description {
+                font-size: 0.82rem;
+                line-height: 1.4;
+                margin-bottom: 10px;
+                display: -webkit-box;
+                -webkit-line-clamp: 2;
+                -webkit-box-orient: vertical;
+                overflow: hidden;
+                color: #555;
+            }
+            
+            .plant-meta {
+                display: flex;
+                flex-wrap: wrap;
+                gap: 8px;
+                font-size: 0.8rem;
+            }
+            
+            .plant-meta > span {
+                flex: 1 0 45%;
+                margin-bottom: 4px;
+                white-space: nowrap;
+                overflow: hidden;
+                text-overflow: ellipsis;
+            }
+
+            .plant-meta i {
+                width: 16px;
+                text-align: center;
+                margin-right: 4px;
+            }
+        }
+
+        @media (max-width: 575.98px) {
+            .plant-collection {
+                padding: 1.25rem 0;
+
+    .section-title {
+        font-size: 1.4rem;
+        margin-bottom: 1rem;
+    }
+
+    .plant-card {
+        margin-bottom: 1rem;
+    }
+    
+    .plant-image {
+        height: 160px;
+    }
+    
+    .plant-info {
+        padding: 12px 10px;
+    }
+    
+    .plant-title {
+        font-size: 1.05rem;
+        margin-bottom: 6px;
+    }
+    
+    .plant-description {
+        font-size: 0.8rem;
+        margin-bottom: 8px;
+        -webkit-line-clamp: 2;
+    }
+    
+    .plant-meta {
+        font-size: 0.75rem;
+        gap: 6px;
+    }
+    
+    .plant-meta > span {
+        flex: 1 0 100%;
+    }
+    
+    .category-badge {
+        font-size: 0.7rem;
+        padding: 3px 8px;
+        top: 8px;
+        left: 8px;
+    }
+
+    .filter-container {
+        padding: 0 0.75rem;
+    }
+}
+
+@media (max-width: 400px) {
+    .plant-image {
+        height: 160px;
+    }
+    
+    .plant-info {
+        padding: 10px;
+    }
+    
+    .plant-meta > span {
+        flex: 1 0 100%;
+    }
+}
+
+@media (max-width: 768px) {
+    .hero-section {
+        padding: 60px 0;
+    }
+    
+    .search-card {
+        padding: 20px;
+    }
+    
+    .plant-image {
+        height: 200px;
+    }
+    
+    section.py-5 {
+        padding: 1.5rem 0 !important;
+    }
+    
+    section.py-5 h4 {
+        font-size: 1.5rem;
+        text-align: center;
+        margin-bottom: 1.5rem;
+        color: var(--primary-color);
+    }
+    
+    .plant-card {
+        margin-bottom: 1.5rem;
+        box-shadow: 0 2px 10px rgba(0, 0, 0, 0.08);
+        border-radius: 10px;
+        overflow: hidden;
+    }
+    
+    .plant-image {
+        height: 200px;
+        object-fit: cover;
+    }
+    
+    .plant-info {
+        padding: 15px;
+    }
+    
+    .plant-title {
+        font-size: 1.1rem;
+        margin-bottom: 8px;
+        line-height: 1.3;
+        color: var(--dark-color);
+    }
+    
+    .plant-description {
+        font-size: 0.85rem;
+        line-height: 1.5;
+        margin-bottom: 12px;
+        color: #555;
+        display: -webkit-box;
+        -webkit-line-clamp: 2;
+        -webkit-box-orient: vertical;
+        overflow: hidden;
+    }
+    
+    .plant-meta {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        font-size: 0.85rem;
+        color: #666;
+    }
+    
+    .plant-meta > span {
+        flex: 1 0 45%;
+        margin-bottom: 4px;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+    
+    .plant-meta i {
+        width: 16px;
+        text-align: center;
+        margin-right: 6px;
+        color: var(--primary-color);
+    }
+}
+
+@media (max-width: 400px) {
+    section.py-5 h4 {
+        font-size: 1.3rem;
+    }
+    
+    .plant-image {
+        height: 160px;
+    }
+    
+    .plant-info {
+        padding: 12px 10px;
+    }
+    
+    .plant-meta > span {
+        flex: 1 0 100%;
+        font-size: 0.8rem;
+    }
+    
+    .plant-meta i {
+        width: 14px;
+        margin-right: 4px;
+    }
+}
+</style>
                 padding: 60px 0;
             }
             

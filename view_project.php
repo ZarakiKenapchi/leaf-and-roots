@@ -91,12 +91,32 @@
             box-shadow: 0 0 20px rgba(0, 0, 0, 0.05);
             border-right: 1px solid rgba(0, 0, 0, 0.05);
             z-index: 1040;
+            overflow-y: auto;
         }
+        .sidebar-header {
+            display: none;
+            align-items: center;
+            justify-content: space-between;
+            margin-bottom: 1rem;
+        }
+        .hamburger {
+            display: none;
+            font-size: 1.5rem;
+            cursor: pointer;
+            color: var(--primary-color);
+            padding: 8px 10px;
+            border-radius: 8px;
+            transition: background 0.2s ease;
+        }
+        .hamburger:hover { background: #f3f6f4; }
         .sidebar .nav-link {
             color: var(--dark-color);
             margin: 8px 0;
             border-radius: 10px;
             transition: all 0.3s ease;
+            position: relative;
+            display: flex;
+            align-items: center;
         }
         .sidebar .nav-link:hover, .sidebar .nav-link.active {
             background-color: var(--secondary-color);
@@ -112,6 +132,7 @@
             min-height: 100vh;
             transition: margin-left 0.3s;
         }
+        
         @media (max-width: 991.98px) {
             .sidebar {
                 position: static;
@@ -119,24 +140,56 @@
                 min-width: unset;
                 max-width: unset;
                 height: auto;
+                position: relative;
             }
             .main-content {
                 margin-left: 0;
             }
+            .sidebar-header { 
+                display: flex; 
+                padding: 1rem 1rem 0;
+            }
+            .hamburger { 
+                display: block; 
+            }
+            .sidebar .nav.flex-column { 
+                display: none; 
+                padding: 0 1rem;
+            }
+            .sidebar .nav.flex-column.mobile-show { 
+                display: flex !important; 
+            }
+            .logout-container { 
+                display: none; 
+                position: static; 
+                padding: 1rem;
+                margin-top: 0;
+            }
+            .logout-container.mobile-show { 
+                display: block !important; 
+            }
+            .sidebar-dropdown-menu {
+                position: static;
+                box-shadow: none;
+                border: none;
+                padding-left: 1.5rem;
+            }
+            .mb-4.d-flex.align-items-center.justify-content-center { display: none !important; }
+            .mb-0.text-center { display: none !important; }
         }
+
         .sidebar-dropdown-menu {
             display: none;
-            position: relative;
             background: #fff;
             border-radius: 10px;
             z-index: 2000;
             padding: 0.5rem 0;
-            margin: 0;
+            margin: 0 0 10px 0;
             border: 1px solid #e0e0e0;
             box-shadow: 0 4px 16px rgba(0,0,0,0.10);
+            position: static;
         }
-        .prune-dropdown-parent.open > .sidebar-dropdown-menu,
-        .project-dropdown-parent.open > .sidebar-dropdown-menu {
+        .sidebar-dropdown-menu.show {
             display: block;
         }
         .sidebar-dropdown-menu .dropdown-item {
@@ -345,24 +398,7 @@
         .lead i {
             color: rgba(255, 255, 255, 0.9);
         }
-        @media (max-width: 768px) {
-            .project-header {
-                padding: 2rem 0 1.5rem 0;
-                border-radius: 0 0 1.2rem 1.2rem;
-            }
-            .project-header .display-4 {
-                font-size: 2rem;
-            }
-            .project-content {
-                padding: 1.5rem;
-            }
-            .info-card {
-                padding: 1.2rem;
-            }
-            .project-image img {
-                height: 200px;
-            }
-        }
+
         /* Logout button styles */
         .logout-container {
             position: absolute;
@@ -372,6 +408,14 @@
             padding: 0 1.5rem;
             margin-top: auto;
         }
+
+        @media (max-width: 991.98px) {
+            .logout-container {
+                position: static;
+                padding: 1rem;
+            }
+        }
+
         .logout-btn {
             display: flex;
             align-items: center;
@@ -383,27 +427,40 @@
             transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
             box-shadow: 0 4px 15px rgba(220, 53, 69, 0.2);
         }
+
         .logout-btn:hover {
             transform: translateY(-2px);
             box-shadow: 0 6px 20px rgba(220, 53, 69, 0.3);
             color: white;
         }
+
         .logout-btn i {
             margin-right: 10px;
             transition: transform 0.3s ease;
         }
+
         .logout-btn:hover i {
             transform: translateX(-4px) rotate(-180deg);
         }
+
         .logout-btn .btn-text {
             font-weight: 500;
             letter-spacing: 0.5px;
         }
+
+        /* Add pulse animation */
         @keyframes pulse {
-            0% { box-shadow: 0 4px 15px rgba(220, 53, 69, 0.2); }
-            50% { box-shadow: 0 4px 25px rgba(220, 53, 69, 0.4); }
-            100% { box-shadow: 0 4px 15px rgba(220, 53, 69, 0.2); }
+            0% {
+                box-shadow: 0 4px 15px rgba(220, 53, 69, 0.2);
+            }
+            50% {
+                box-shadow: 0 4px 25px rgba(220, 53, 69, 0.4);
+            }
+            100% {
+                box-shadow: 0 4px 15px rgba(220, 53, 69, 0.2);
+            }
         }
+
         .logout-btn:active {
             transform: scale(0.95);
             animation: pulse 0.3s ease-in-out;
@@ -437,15 +494,85 @@
         .nav-link:hover .notification-badge {
             transform: scale(1.1);
         }
+
+        /* Mobile menu overlay */
+        .mobile-menu-overlay {
+            display: none;
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.5);
+            z-index: 1039;
+        }
+        .mobile-menu-overlay.show {
+            display: block;
+        }
+
+        @media (max-width: 768px) {
+            .project-header {
+                padding: 2rem 0 1.5rem 0;
+                border-radius: 0 0 1.2rem 1.2rem;
+            }
+            .project-header .display-4 {
+                font-size: 2rem;
+            }
+            .project-content {
+                padding: 1.5rem;
+            }
+            .info-card {
+                padding: 1.2rem;
+            }
+            .project-image img {
+                height: 200px;
+            }
+            .featured-badge {
+                margin-left: 0.5rem;
+                font-size: 0.8rem;
+                padding: 0.3rem 0.8rem;
+            }
+            .project-header .meta-info {
+                font-size: 0.9rem;
+            }
+        }
+
+        /* Dropdown arrow indicator */
+        /* .nav-link[aria-haspopup="true"]::after {
+            content: '\f107';
+            font-family: 'Font Awesome 6 Free';
+            font-weight: 900;
+            margin-left: auto;
+            transition: transform 0.3s ease;
+        }
+        .nav-link[aria-haspopup="true"][aria-expanded="true"]::after {
+            transform: rotate(180deg);
+        } */
     </style>
 </head>
 <body>
     <div class="container-fluid">
         <div class="row">
+            <!-- Mobile Menu Overlay -->
+            <div class="mobile-menu-overlay" id="mobileMenuOverlay"></div>
+            
             <!-- Sidebar -->
             <div class="col-md-3 col-lg-2 px-0 sidebar">
                 <div class="p-4">
-                    <div class="mb-4 d-flex align-items-center justify-content-center">
+                    <div class="sidebar-header">
+                        <div class="d-flex align-items-center">
+                            <div style="background:#fff; border-radius:12px; box-shadow:0 2px 8px rgba(0,0,0,0.08); padding:12px 18px; display:flex; flex-direction:column; align-items:center; min-width:90px;">
+                                <span style="font-size:1.5rem; font-weight:700; color:var(--primary-color); line-height:1;">leaf</span>
+                                <span style="font-size:1.1rem; font-weight:700; color:var(--primary-color); line-height:1;">
+                                    <span style="font-size:0.9rem; font-weight:600;">&amp;</span> root
+                                </span>
+                            </div>
+                        </div>
+                        <div class="hamburger" id="projectHamburger" aria-label="Toggle navigation" tabindex="0">
+                            <i class="fas fa-bars"></i>
+                        </div>
+                    </div>
+                    <div class="mb-4 d-none d-lg-flex align-items-center justify-content-center">
                         <div style="background:#fff; border-radius:12px; box-shadow:0 2px 8px rgba(0,0,0,0.08); padding:12px 18px; display:flex; flex-direction:column; align-items:center; min-width:90px;">
                             <span style="font-size:1.5rem; font-weight:700; color:var(--primary-color); line-height:1;">leaf</span>
                             <span style="font-size:1.1rem; font-weight:700; color:var(--primary-color); line-height:1;">
@@ -453,29 +580,23 @@
                             </span>
                         </div>
                     </div>
-                    <h4 class="mb-0 text-center" style="font-weight:700; color:var(--primary-color); letter-spacing:1px;">Leaf and Roots</h4>
-                    <ul class="nav flex-column">
+                    <h4 class="mb-0 text-center d-none d-lg-block" style="font-weight:700; color:var(--primary-color); letter-spacing:1px;">Leaf and Roots</h4>
+                    <ul class="nav flex-column" id="projectSidebarNav">
                         <li class="nav-item">
                             <a class="nav-link" href="admindashboard.php"><i class="fas fa-home me-2"></i>Dashboard</a>
                         </li>
-                        <!-- <li class="nav-item">
-                            <a class="nav-link" href="plant_add.php"><i class="fas fa-seedling me-2"></i>Plants</a>
-                        </li>
-                        <li class="nav-item">
-                            <a class="nav-link" href="category add.php"><i class="fas fa-tag me-2"></i>Category</a>
-                        </li> -->
                         <li class="nav-item prune-dropdown-parent">
-                            <a class="nav-link" href="prune_manager.php" id="pruneManagerLink" aria-haspopup="true" aria-expanded="false" tabindex="0">
+                            <a class="nav-link" href="#" id="pruneManagerLink" aria-haspopup="true" aria-expanded="false" tabindex="0">
                                 <i class="fas fa-scissors me-2"></i>Prune Manager
                             </a>
                             <div class="sidebar-dropdown-menu" id="pruneDropdownMenu" role="menu" aria-label="Prune Manager Submenu">
                                 <a href="prune_manager.php?section=plant" class="dropdown-item" role="menuitem" tabindex="0"><i class="fas fa-seedling me-2"></i>Plant Management</a>
                                 <a href="prune_manager.php?section=category" class="dropdown-item" role="menuitem" tabindex="0"><i class="fas fa-tag me-2"></i>Category Management</a>
-                                <a href="prune_manager.php?section=staff" class="dropdown-item" role="menuitem" tabindex="0"><i class="fas fa-user-friends me-2"></i>Staff Management</a>
+                                <a href="staff_management.php?section=staff" class="dropdown-item" role="menuitem" tabindex="0"><i class="fas fa-user-friends me-2"></i>Staff Management</a>
                             </div>
                         </li>
                         <li class="nav-item project-dropdown-parent">
-                            <a class="nav-link" href="#" id="projectManagerLink" aria-haspopup="true" aria-expanded="false" tabindex="0">
+                            <a class="nav-link active" href="#" id="projectManagerLink" aria-haspopup="true" aria-expanded="false" tabindex="0">
                                 <i class="fas fa-project-diagram me-2"></i>Projects
                             </a>
                             <div class="sidebar-dropdown-menu" id="projectDropdownMenu" role="menu" aria-label="Project Submenu">
@@ -498,7 +619,7 @@
                             <a class="nav-link" href="settings.php"><i class="fas fa-cog me-2"></i>Settings</a>
                         </li>
                     </ul>
-                    <div class="logout-container">
+                    <div class="logout-container" id="projectLogoutContainer">
                         <a href="logout.php" class="logout-btn">
                             <i class="fas fa-sign-out-alt"></i>
                             <span class="btn-text">Logout</span>
@@ -670,45 +791,143 @@
 
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
     <script>
-        // Sidebar dropdown and active state logic
         document.addEventListener('DOMContentLoaded', function() {
-            const pruneParent = document.querySelector('.prune-dropdown-parent');
             const pruneLink = document.getElementById('pruneManagerLink');
-            if (pruneParent && pruneLink) {
+            const pruneDropdown = document.getElementById('pruneDropdownMenu');
+            const projectLink = document.getElementById('projectManagerLink');
+            const projectDropdown = document.getElementById('projectDropdownMenu');
+            const hamburger = document.getElementById('projectHamburger');
+            const sidebarNav = document.getElementById('projectSidebarNav');
+            const logoutContainer = document.getElementById('projectLogoutContainer');
+            const mobileOverlay = document.getElementById('mobileMenuOverlay');
+            const isMobile = window.innerWidth < 992;
+
+            // Mobile menu toggle function
+            function toggleMobileMenu() {
+                const isActive = sidebarNav.classList.contains('mobile-show');
+                
+                if (isActive) {
+                    sidebarNav.classList.remove('mobile-show');
+                    logoutContainer.classList.remove('mobile-show');
+                    mobileOverlay.classList.remove('show');
+                    document.body.style.overflow = '';
+                } else {
+                    sidebarNav.classList.add('mobile-show');
+                    logoutContainer.classList.add('mobile-show');
+                    mobileOverlay.classList.add('show');
+                    document.body.style.overflow = 'hidden';
+                }
+            }
+
+            // Close mobile menu when clicking overlay
+            if (mobileOverlay) {
+                mobileOverlay.addEventListener('click', function() {
+                    toggleMobileMenu();
+                });
+            }
+
+            // Dropdown toggle function
+            function toggleDropdown(link, dropdown) {
+                const isExpanded = link.getAttribute('aria-expanded') === 'true';
+                
+                // Close all other dropdowns
+                document.querySelectorAll('.sidebar-dropdown-menu.show').forEach(menu => {
+                    if (menu !== dropdown) {
+                        menu.classList.remove('show');
+                        const otherLink = menu.previousElementSibling;
+                        if (otherLink && otherLink.hasAttribute('aria-expanded')) {
+                            otherLink.setAttribute('aria-expanded', 'false');
+                        }
+                    }
+                });
+
+                // Toggle current dropdown
+                if (isExpanded) {
+                    dropdown.classList.remove('show');
+                    link.setAttribute('aria-expanded', 'false');
+                } else {
+                    dropdown.classList.add('show');
+                    link.setAttribute('aria-expanded', 'true');
+                }
+            }
+
+            // Prune dropdown functionality - WORKING ON BOTH DESKTOP AND MOBILE
+            if (pruneLink && pruneDropdown) {
                 pruneLink.addEventListener('click', function(e) {
                     e.preventDefault();
-                    pruneParent.classList.toggle('open');
-                });
-                document.addEventListener('click', function(e) {
-                    if (!pruneParent.contains(e.target)) {
-                        pruneParent.classList.remove('open');
-                    }
+                    e.stopPropagation();
+                    toggleDropdown(pruneLink, pruneDropdown);
                 });
             }
-            const projectParent = document.querySelector('.project-dropdown-parent');
-            const projectLink = document.getElementById('projectManagerLink');
-            const addProjectLink = document.getElementById('addProjectLink');
-            const manageProjectLink = document.getElementById('manageProjectLink');
-            if (projectParent && projectLink) {
+
+            // Project dropdown functionality - WORKING ON BOTH DESKTOP AND MOBILE
+            if (projectLink && projectDropdown) {
                 projectLink.addEventListener('click', function(e) {
                     e.preventDefault();
-                    projectParent.classList.toggle('open');
+                    e.stopPropagation();
+                    toggleDropdown(projectLink, projectDropdown);
                 });
-                document.addEventListener('click', function(e) {
-                    if (!projectParent.contains(e.target)) {
-                        projectParent.classList.remove('open');
+            }
+
+            // Hamburger menu functionality
+            if (hamburger && sidebarNav && logoutContainer) {
+                hamburger.addEventListener('click', function(e) {
+                    e.stopPropagation();
+                    toggleMobileMenu();
+                });
+                
+                hamburger.addEventListener('keypress', function(e) { 
+                    if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        toggleMobileMenu();
                     }
                 });
             }
-            // Set active class for Projects dropdown
-            const path = window.location.pathname;
-            if (path.endsWith('add_blog.php')) {
-                projectLink.classList.add('active');
-                addProjectLink.classList.add('active');
-            } else if (path.endsWith('manage_project.php')) {
-                projectLink.classList.add('active');
-                manageProjectLink.classList.add('active');
-            }
+
+            // Close dropdowns when clicking outside
+            document.addEventListener('click', function(e) {
+                if (!e.target.closest('.prune-dropdown-parent') && !e.target.closest('.project-dropdown-parent')) {
+                    document.querySelectorAll('.sidebar-dropdown-menu.show').forEach(menu => {
+                        menu.classList.remove('show');
+                        const link = menu.previousElementSibling;
+                        if (link && link.hasAttribute('aria-expanded')) {
+                            link.setAttribute('aria-expanded', 'false');
+                        }
+                    });
+                }
+                
+                // Close mobile menu when clicking outside on mobile
+                if (isMobile && !e.target.closest('.sidebar') && !e.target.closest('.hamburger')) {
+                    sidebarNav.classList.remove('mobile-show');
+                    logoutContainer.classList.remove('mobile-show');
+                    mobileOverlay.classList.remove('show');
+                    document.body.style.overflow = '';
+                }
+            });
+
+            // Handle window resize
+            window.addEventListener('resize', function() {
+                if (window.innerWidth >= 992) {
+                    // On desktop, ensure mobile menu is closed
+                    sidebarNav.classList.remove('mobile-show');
+                    logoutContainer.classList.remove('mobile-show');
+                    mobileOverlay.classList.remove('show');
+                    document.body.style.overflow = '';
+                }
+            });
+
+            // Close dropdowns when pressing Escape key
+            document.addEventListener('keydown', function(e) {
+                if (e.key === 'Escape') {
+                    document.querySelectorAll('.sidebar-dropdown-menu.show').forEach(menu => {
+                        menu.classList.remove('show');
+                        const link = menu.previousElementSibling;
+                        if (link && link.hasAttribute('aria-expanded')) {
+                            link.setAttribute('aria-expanded', 'false');
+                        }
+                    });
+                }
+            });
         });
     </script>
 </body>

@@ -143,48 +143,40 @@ if (isset($_SESSION['error_message'])) {
     <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&display=swap" rel="stylesheet">
     <style>
         :root {
-            --primary-color: #00a859;
-            --secondary-color: #e8f5e9;
-            --dark-color: #1a1a1a;
-            --light-color: #f8f9fa;
+            --primary-color: #198754;
+            --primary-hover: #157347;
+            --secondary-color: #6c757d;
+            --background-color: #f8f9fa;
+            --text-color: #212529;
+            --border-color: #dee2e6;
+            --shadow-color: rgba(0, 0, 0, 0.1);
         }
 
         body {
             font-family: 'Poppins', sans-serif;
-            line-height: 1.6;
-            background: var(--light-color);
             min-height: 100vh;
-            display: flex;
-            flex-direction: column;
-            padding: 20px;
-        }
-
-        .navbar {
-            background: rgba(255, 255, 255, 0.95);
-            backdrop-filter: blur(10px);
-            box-shadow: 0 2px 20px rgba(0, 0, 0, 0.1);
-        }
-
-        .navbar-brand {
-            font-weight: 700;
-            font-size: 1.8rem;
-            color: var(--primary-color) !important;
-        }
-
-        .main-content {
-            flex: 1;
             display: flex;
             align-items: center;
             justify-content: center;
-            padding: 80px 0 40px 0;
+            padding: 20px;
+            background: linear-gradient(120deg, #e3f2fd, #b2f7ef, #f8f9fa, #e0c3fc);
+            background-size: 400% 400%;
+            animation: gradientBG 12s ease infinite;
+            color: var(--text-color);
+        }
+
+        @keyframes gradientBG {
+            0% {background-position: 0% 50%;}
+            50% {background-position: 100% 50%;}
+            100% {background-position: 0% 50%;}
         }
 
         .form-container {
             background: white;
-            border-radius: 20px;
-            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.1);
+            border-radius: 15px;
+            box-shadow: 0 10px 30px var(--shadow-color);
             padding: 2.5rem;
-            max-width: 450px;
+            max-width: 550px;
             width: 100%;
             margin: 0 auto;
             position: relative;
@@ -198,284 +190,330 @@ if (isset($_SESSION['error_message'])) {
             left: 0;
             width: 100%;
             height: 5px;
-            background: linear-gradient(90deg, var(--primary-color), #4CAF50);
+            background: linear-gradient(90deg, var(--primary-color), #28a745);
         }
 
         .form-title {
             color: var(--primary-color);
-            font-weight: 700;
-            margin-bottom: 1.5rem;
+            font-weight: 600;
+            margin-bottom: 2rem;
             text-align: center;
             font-size: 1.75rem;
         }
 
         .form-label {
             font-weight: 500;
-            color: var(--dark-color);
+            color: var(--text-color);
             margin-bottom: 0.5rem;
-            font-size: 0.9rem;
+            font-size: 0.95rem;
         }
 
         .form-control {
-            border-radius: 10px;
+            border-radius: 8px;
             padding: 0.75rem 1rem;
-            border: 2px solid #e9ecef;
+            border: 1px solid var(--border-color);
             transition: all 0.3s ease;
-            font-size: 0.9rem;
-            background: #f8f9fa;
+            font-size: 0.95rem;
         }
 
         .form-control:focus {
             border-color: var(--primary-color);
-            box-shadow: 0 0 0 0.2rem rgba(0, 168, 89, 0.15);
-            background: white;
+            box-shadow: 0 0 0 0.2rem rgba(25, 135, 84, 0.15);
         }
 
         .form-control::placeholder {
-            color: #6c757d;
+            color: var(--secondary-color);
             opacity: 0.7;
         }
 
         .input-group-text {
-            background-color: #f8f9fa;
-            border: 2px solid #e9ecef;
+            background-color: transparent;
+            border: 1px solid var(--border-color);
             border-right: none;
-            color: #6c757d;
-            border-radius: 10px 0 0 10px;
-            font-size: 0.9rem;
+            color: var(--secondary-color);
         }
 
         .input-group .form-control {
             border-left: none;
-            border-radius: 0 10px 10px 0;
         }
 
-        .btn-primary {
+        .btn-success {
             width: 100%;
-            padding: 0.75rem;
-            font-weight: 600;
-            border-radius: 50px;
+            padding: 0.875rem;
+            font-weight: 500;
+            border-radius: 8px;
             background: var(--primary-color);
             border: none;
             transition: all 0.3s ease;
-            font-size: 0.95rem;
-            text-transform: uppercase;
-            letter-spacing: 0.5px;
+            font-size: 1rem;
         }
 
-        .btn-primary:hover {
-            background: #008f4d;
-            transform: translateY(-2px);
-            box-shadow: 0 10px 25px rgba(0, 168, 89, 0.3);
+        .btn-success:hover {
+            background: var(--primary-hover);
+            transform: translateY(-1px);
+            box-shadow: 0 4px 12px rgba(25, 135, 84, 0.2);
         }
 
         .login-link {
             text-align: center;
             margin-top: 1.5rem;
-            font-size: 0.9rem;
-            color: #6c757d;
+            font-size: 0.95rem;
+            color: var(--secondary-color);
         }
 
         .login-link a {
             color: var(--primary-color);
             text-decoration: none;
-            font-weight: 600;
+            font-weight: 500;
             transition: all 0.3s ease;
         }
 
         .login-link a:hover {
-            color: #008f4d;
+            color: var(--primary-hover);
             text-decoration: underline;
         }
 
-        .alert {
-            border-radius: 10px;
-            margin-bottom: 1.5rem;
-            border: none;
-            font-size: 0.9rem;
-        }
-
         .form-text {
-            font-size: 0.8rem;
-            color: #6c757d;
-            margin-top: 0.5rem;
+            font-size: 0.85rem;
+            color: var(--secondary-color);
+            margin-top: 0.25rem;
         }
 
-        .service-icon {
-            width: 70px;
-            height: 70px;
-            background: linear-gradient(135deg, var(--primary-color), #4CAF50);
-            border-radius: 50%;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            margin: 0 auto 1rem;
-            font-size: 1.75rem;
-            color: white;
-        }
-
-        .footer {
-            background: var(--dark-color);
-            color: white;
-            padding: 1.5rem 0 1rem;
-            margin-top: auto;
-        }
-
-        @media (max-width: 576px) {
+        /* Responsive Design */
+        @media (max-width: 768px) {
             .form-container {
                 padding: 2rem;
-                margin: 0 1rem;
-                max-width: 400px;
+                margin: 1rem;
             }
             
             .form-title {
                 font-size: 1.5rem;
+                margin-bottom: 1.5rem;
             }
+            
+            .form-label {
+                font-size: 0.9rem;
+            }
+            
+            .form-control {
+                padding: 0.65rem 0.85rem;
+                font-size: 0.9rem;
+            }
+            
+            .btn-success {
+                padding: 0.75rem;
+                font-size: 0.95rem;
+            }
+        }
 
-            .main-content {
-                padding: 70px 0 30px 0;
+        @media (max-width: 576px) {
+            body {
+                padding: 15px;
+                align-items: flex-start;
+            }
+            
+            .form-container {
+                padding: 1.5rem;
+                margin: 0.5rem;
+                border-radius: 12px;
+            }
+            
+            .form-title {
+                font-size: 1.4rem;
+                margin-bottom: 1.25rem;
+            }
+            
+            .form-label {
+                font-size: 0.85rem;
+            }
+            
+            .form-control {
+                padding: 0.6rem 0.75rem;
+                font-size: 0.85rem;
+            }
+            
+            .btn-success {
+                padding: 0.7rem;
+                font-size: 0.9rem;
+            }
+            
+            .login-link {
+                font-size: 0.9rem;
+            }
+        }
+
+        @media (max-width: 400px) {
+            body {
+                padding: 10px;
+            }
+            
+            .form-container {
+                padding: 1.25rem;
+            }
+            
+            .form-title {
+                font-size: 1.3rem;
+            }
+            
+            .form-control {
+                padding: 0.55rem 0.65rem;
+            }
+        }
+
+        @media (max-width: 360px) {
+            .form-container {
+                padding: 1rem;
+            }
+            
+            .form-title {
+                font-size: 1.2rem;
+            }
+            
+            .form-control {
+                padding: 0.5rem 0.6rem;
+                font-size: 0.8rem;
+            }
+            
+            .btn-success {
+                padding: 0.6rem;
+                font-size: 0.85rem;
+            }
+        }
+
+        /* For very small devices */
+        @media (max-width: 320px) {
+            body {
+                padding: 5px;
+            }
+            
+            .form-container {
+                padding: 0.75rem;
+                margin: 0.25rem;
+            }
+        }
+
+        /* Landscape orientation for mobile */
+        @media (max-height: 600px) and (orientation: landscape) {
+            body {
+                align-items: flex-start;
+                padding-top: 20px;
+                padding-bottom: 20px;
+            }
+            
+            .form-container {
+                margin: 10px auto;
+            }
+        }
+
+        /* Large screens */
+        @media (min-width: 1200px) {
+            .form-container {
+                max-width: 600px;
+            }
+        }
+
+        /* Extra large screens */
+        @media (min-width: 1400px) {
+            .form-container {
+                max-width: 650px;
+                padding: 3rem;
             }
         }
     </style>
 </head>
 <body>
-    <!-- Navigation -->
-    <nav class="navbar navbar-expand-lg fixed-top">
-        <div class="container">
-            <a class="navbar-brand" href="homepage.php">
-                <i class="fas fa-leaf me-2"></i>Leaf & Roots
-            </a>
-            <div class="navbar-nav ms-auto">
-                <a class="btn btn-primary" href="login.php">Login</a>
-            </div>
-        </div>
-    </nav>
+    <div class="container">
+        <div class="form-container">
+            <h1 class="form-title">
+                <i class="fas fa-user-shield me-2"></i>
+                Admin Registration
+            </h1>
 
-    <!-- Main Content -->
-    <div class="main-content">
-        <div class="container">
-            <div class="form-container">
-                <div class="text-center mb-4">
-                    <div class="service-icon">
-                        <i class="fas fa-user-shield"></i>
+            <?php if ($error): ?>
+                <div class="alert alert-danger d-flex align-items-center" role="alert">
+                    <i class="fas fa-exclamation-triangle me-2"></i>
+                    <div><?php echo htmlspecialchars($error); ?></div>
+                </div>
+            <?php endif; ?>
+
+            <form method="POST" action="" class="needs-validation" novalidate>
+                <div class="mb-3">
+                    <label for="email" class="form-label">
+                        <i class="fas fa-envelope text-success me-2"></i>
+                        Email Address
+                    </label>
+                    <input type="email" class="form-control" id="email" name="email" 
+                           value="<?php echo htmlspecialchars($invite['email']); ?>" 
+                           readonly>
+                    <div class="form-text">
+                        <i class="fas fa-info-circle me-1"></i>
+                        This email was used for the invitation
                     </div>
-                    <h1 class="form-title">Admin Registration</h1>
-                    <p class="text-muted">Complete your admin account setup</p>
                 </div>
 
-                <?php if ($error): ?>
-                    <div class="alert alert-danger">
-                        <i class="fas fa-exclamation-triangle me-2"></i>
-                        <?php echo htmlspecialchars($error); ?>
+                <div class="mb-3">
+                    <label for="full_name" class="form-label">
+                        <i class="fas fa-user text-success me-2"></i>
+                        Full Name
+                    </label>
+                    <input type="text" class="form-control" id="full_name" name="full_name" 
+                           placeholder="Enter your full name"
+                           required pattern="[A-Za-z\s]+" 
+                           value="<?php echo isset($_POST['full_name']) ? htmlspecialchars($_POST['full_name']) : ''; ?>">
+                    <div class="invalid-feedback">Please enter a valid full name (letters and spaces only)</div>
+                </div>
+
+                <div class="mb-3">
+                    <label for="phone_number" class="form-label">
+                        <i class="fas fa-phone text-success me-2"></i>
+                        Phone Number
+                    </label>
+                    <div class="input-group">
+                        <span class="input-group-text">+91</span>
+                        <input type="tel" class="form-control" id="phone_number" name="phone_number" 
+                               placeholder="Enter your phone number"
+                               required pattern="[6-9]\d{9}"
+                               value="<?php echo isset($_POST['phone_number']) ? htmlspecialchars($_POST['phone_number']) : ''; ?>">
                     </div>
-                <?php else: ?>
-                    <form method="POST" action="" class="needs-validation" novalidate>
-                        <div class="mb-3">
-                            <label for="email" class="form-label">
-                                <i class="fas fa-envelope text-success me-2"></i>
-                                Email Address
-                            </label>
-                            <input type="email" class="form-control" id="email" name="email" 
-                                   value="<?php echo htmlspecialchars($invite['email']); ?>" 
-                                   readonly>
-                            <div class="form-text">
-                                <i class="fas fa-info-circle me-1"></i>
-                                This email was used for the invitation
-                            </div>
-                        </div>
+                    <div class="invalid-feedback">Phone must start with 6,7,8,9 and be exactly 10 digits</div>
+                </div>
 
-                        <div class="mb-3">
-                            <label for="full_name" class="form-label">
-                                <i class="fas fa-user text-success me-2"></i>
-                                Full Name
-                            </label>
-                            <input type="text" class="form-control" id="full_name" name="full_name" 
-                                   placeholder="Enter your full name"
-                                   required pattern="[A-Za-z\s]+" 
-                                   value="<?php echo isset($_POST['full_name']) ? htmlspecialchars($_POST['full_name']) : ''; ?>">
-                            <div class="invalid-feedback">Please enter a valid full name (letters and spaces only)</div>
-                        </div>
+                <div class="mb-3">
+                    <label for="password" class="form-label">
+                        <i class="fas fa-lock text-success me-2"></i>
+                        Password
+                    </label>
+                    <div class="position-relative">
+                        <input type="password" class="form-control" id="password" name="password" 
+                               placeholder="Enter your password"
+                               required minlength="6">
+                        <div class="invalid-feedback">Password must be at least 6 characters long</div>
+                    </div>
+                </div>
 
-                        <div class="mb-3">
-                            <label for="phone_number" class="form-label">
-                                <i class="fas fa-phone text-success me-2"></i>
-                                Phone Number
-                            </label>
-                            <div class="input-group">
-                                <span class="input-group-text">+91</span>
-                                <input type="tel" class="form-control" id="phone_number" name="phone_number" 
-                                       placeholder="Enter your phone number"
-                                       required pattern="[6-9]\d{9}"
-                                       value="<?php echo isset($_POST['phone_number']) ? htmlspecialchars($_POST['phone_number']) : ''; ?>">
-                            </div>
-                            <div class="invalid-feedback">Phone must start with 6,7,8,9 and be exactly 10 digits</div>
-                        </div>
+                <div class="mb-4">
+                    <label for="confirm_password" class="form-label">
+                        <i class="fas fa-lock text-success me-2"></i>
+                        Confirm Password
+                    </label>
+                    <div class="position-relative">
+                        <input type="password" class="form-control" id="confirm_password" 
+                               name="confirm_password" placeholder="Confirm your password" required>
+                        <div class="invalid-feedback">Passwords do not match</div>
+                    </div>
+                </div>
 
-                        <div class="mb-3">
-                            <label for="password" class="form-label">
-                                <i class="fas fa-lock text-success me-2"></i>
-                                Password
-                            </label>
-                            <input type="password" class="form-control" id="password" name="password" 
-                                   placeholder="Enter your password"
-                                   required minlength="6">
-                            <div class="invalid-feedback">Password must be at least 6 characters long</div>
-                        </div>
+                <button type="submit" class="btn btn-success">
+                    <i class="fas fa-user-shield me-2"></i>
+                    Create Admin Account
+                </button>
 
-                        <div class="mb-4">
-                            <label for="confirm_password" class="form-label">
-                                <i class="fas fa-lock text-success me-2"></i>
-                                Confirm Password
-                            </label>
-                            <input type="password" class="form-control" id="confirm_password" 
-                                   name="confirm_password" placeholder="Confirm your password" required>
-                            <div class="invalid-feedback">Passwords do not match</div>
-                        </div>
-
-                        <button type="submit" class="btn btn-primary">
-                            <i class="fas fa-user-shield me-2"></i>
-                            Create Admin Account
-                        </button>
-
-                        <div class="login-link">
-                            Already have an account? <a href="login.php">Login here</a>
-                        </div>
-                    </form>
-                <?php endif; ?>
-            </div>
+                <div class="login-link">
+                    Already have an account? <a href="login.php">Login here</a>
+                </div>
+            </form>
         </div>
     </div>
-
-    <!-- Footer -->
-    <footer class="footer">
-        <div class="container">
-            <div class="row">
-                <div class="col-lg-4">
-                    <h5 class="text-success mb-3"><i class="fas fa-leaf me-2"></i>Leaf & Roots</h5>
-                    <p>Transforming outdoor spaces with professional landscaping and plant care services.</p>
-                </div>
-                <div class="col-lg-4">
-                    <h5 class="text-success mb-3">Contact Info</h5>
-                    <p><i class="fas fa-phone me-2"></i>Sijo Mon Mathew <br>+91 9656358600</p>
-                    <p><i class="fas fa-envelope me-2"></i>leafandroots743@gmail.com</p>
-                    <p><i class="fas fa-map-marker-alt me-2"></i>Anjlipa,Kerala, India</p>
-                </div>
-                <div class="col-lg-4">
-                    <h5 class="text-success mb-3">Quick Links</h5>
-                    <ul class="list-unstyled">
-                        <li><a href="homepage.php" class="text-light text-decoration-none">Home</a></li>
-                        <li><a href="show_plants.php" class="text-light text-decoration-none">Plants</a></li>
-                        <li><a href="show_projects.php" class="text-light text-decoration-none">Projects</a></li>
-                        <li><a href="login.php" class="text-light text-decoration-none">Login</a></li>
-                    </ul>
-                </div>
-            </div>
-            <hr class="my-4">
-            <div class="text-center">
-                <p>&copy; 2025 Leaf & Roots. All rights reserved.</p>
-            </div>
-        </div>
-    </footer>
 
     <!-- Bootstrap JS Bundle with Popper -->
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
@@ -558,6 +596,11 @@ if (isset($_SESSION['error_message'])) {
         });
 
         document.getElementById('confirm_password').addEventListener('input', validateConfirmPassword);
+
+        // Auto-focus first input on mobile for better UX
+        if (window.innerWidth < 768) {
+            document.getElementById('full_name').focus();
+        }
     </script>
 </body>
 </html>

@@ -325,10 +325,154 @@ if (isset($_SESSION['error_message'])) {
             margin-top: 0.25rem;
         }
 
+        /* Responsive Design */
+        @media (max-width: 768px) {
+            .form-container {
+                padding: 2rem;
+                margin: 1rem;
+            }
+            
+            .form-title {
+                font-size: 1.5rem;
+                margin-bottom: 1.5rem;
+            }
+            
+            .form-label {
+                font-size: 0.9rem;
+            }
+            
+            .form-control {
+                padding: 0.65rem 0.85rem;
+                font-size: 0.9rem;
+            }
+            
+            .btn-success {
+                padding: 0.75rem;
+                font-size: 0.95rem;
+            }
+        }
+
         @media (max-width: 576px) {
+            body {
+                padding: 15px;
+                align-items: flex-start;
+            }
+            
             .form-container {
                 padding: 1.5rem;
-                margin: 0 1rem;
+                margin: 0.5rem;
+                border-radius: 12px;
+            }
+            
+            .form-title {
+                font-size: 1.4rem;
+                margin-bottom: 1.25rem;
+            }
+            
+            .form-label {
+                font-size: 0.85rem;
+            }
+            
+            .form-control {
+                padding: 0.6rem 0.75rem;
+                font-size: 0.85rem;
+            }
+            
+            .btn-success {
+                padding: 0.7rem;
+                font-size: 0.9rem;
+            }
+            
+            .login-link {
+                font-size: 0.9rem;
+            }
+            
+            .row {
+                margin-left: -5px;
+                margin-right: -5px;
+            }
+            
+            .row > [class*="col-"] {
+                padding-left: 5px;
+                padding-right: 5px;
+            }
+        }
+
+        @media (max-width: 400px) {
+            body {
+                padding: 10px;
+            }
+            
+            .form-container {
+                padding: 1.25rem;
+            }
+            
+            .form-title {
+                font-size: 1.3rem;
+            }
+            
+            .form-control {
+                padding: 0.55rem 0.65rem;
+            }
+        }
+
+        @media (max-width: 360px) {
+            .form-container {
+                padding: 1rem;
+            }
+            
+            .form-title {
+                font-size: 1.2rem;
+            }
+            
+            .form-control {
+                padding: 0.5rem 0.6rem;
+                font-size: 0.8rem;
+            }
+            
+            .btn-success {
+                padding: 0.6rem;
+                font-size: 0.85rem;
+            }
+        }
+
+        /* For very small devices */
+        @media (max-width: 320px) {
+            body {
+                padding: 5px;
+            }
+            
+            .form-container {
+                padding: 0.75rem;
+                margin: 0.25rem;
+            }
+        }
+
+        /* Landscape orientation for mobile */
+        @media (max-height: 600px) and (orientation: landscape) {
+            body {
+                align-items: flex-start;
+                padding-top: 20px;
+                padding-bottom: 20px;
+            }
+            
+            .form-container {
+                margin: 10px auto;
+            }
+        }
+
+        /* Large screens */
+        @media (min-width: 1200px) {
+            .form-container {
+                max-width: 600px;
+            }
+        }
+
+        /* Extra large screens */
+        @media (min-width: 1400px) {
+            .form-container {
+                max-width: 650px;
+                padding: 3rem;
             }
         }
     </style>
@@ -340,6 +484,13 @@ if (isset($_SESSION['error_message'])) {
                 <i class="fas fa-user-plus me-2"></i>
                 Staff Registration
             </h1>
+
+            <?php if ($error): ?>
+                <div class="alert alert-danger d-flex align-items-center" role="alert">
+                    <i class="fas fa-exclamation-triangle me-2"></i>
+                    <div><?php echo htmlspecialchars($error); ?></div>
+                </div>
+            <?php endif; ?>
 
             <form method="POST" action="" class="needs-validation" novalidate>
                 <div class="row">
@@ -401,7 +552,8 @@ if (isset($_SESSION['error_message'])) {
                     <input type="email" class="form-control" id="email" name="email" 
                            placeholder="Enter your email address"
                            required pattern="[a-zA-Z0-9][a-zA-Z0-9._-]*@(gmail\.com|hotmail\.com|yahoo\.com|outlook\.com)"
-                           value="<?php echo isset($_POST['email']) ? htmlspecialchars($_POST['email']) : ''; ?>">
+                           value="<?php echo isset($invite['email']) ? htmlspecialchars($invite['email']) : (isset($_POST['email']) ? htmlspecialchars($_POST['email']) : ''); ?>"
+                           <?php echo isset($invite['email']) ? 'readonly' : ''; ?>>
                     <div class="invalid-feedback">Invalid email format. Must start with letters/numbers, no spaces, and use valid domain</div>
                 </div>
 
@@ -576,11 +728,6 @@ if (isset($_SESSION['error_message'])) {
             }
         }
 
-        // Password visibility toggle
-        function togglePassword(inputId) {
-            // Function no longer needed since eye icon is removed
-        }
-
         // Add event listeners for live validation
         document.getElementById('first_name').addEventListener('input', function() {
             validateName(this);
@@ -644,6 +791,11 @@ if (isset($_SESSION['error_message'])) {
                 this.classList.add('is-valid');
             }
         });
+
+        // Auto-focus first input on mobile for better UX
+        if (window.innerWidth < 768) {
+            document.getElementById('first_name').focus();
+        }
     </script>
 </body>
-</html> 
+</html>

@@ -54,27 +54,30 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
         $errors[] = "Project description cannot contain special characters.";
     }
     
-    // Validate owner name
-    if (empty($owner_name)) {
-        $errors[] = "Owner's name is required.";
-    } elseif (!preg_match($owner_name_pattern, $owner_name)) {
-        $errors[] = "Owner name should only contain letters and spaces.";
-    }
-    
-    // Validate contact number
-    if (empty($contact_number)) {
-        $errors[] = "Contact number is required.";
-    } elseif (!preg_match($contact_number_pattern, $contact_number)) {
-        $errors[] = "Contact number must be 10 digits starting with 6,7,8,9.";
-    } elseif (count(array_unique(str_split($contact_number))) === 1) {
-        $errors[] = "All digits cannot be the same.";
-    }
-    
-    // Validate location
-    if (empty($location)) {
-        $errors[] = "Project location is required.";
-    } elseif (!preg_match($location_pattern, $location)) {
-        $errors[] = "Location should only contain letters and spaces.";
+    // Client Information optional: validate only provided fields; if all empty, fill placeholders
+    $has_any_client_field = (!empty($owner_name) || !empty($contact_number) || !empty($location));
+    if ($has_any_client_field) {
+        if (!empty($owner_name) && !preg_match($owner_name_pattern, $owner_name)) {
+            $errors[] = "Owner name should only contain letters and spaces.";
+        }
+        if (!empty($contact_number)) {
+            if (!preg_match($contact_number_pattern, $contact_number)) {
+                $errors[] = "Contact number must be 10 digits starting with 6,7,8,9.";
+            } elseif (count(array_unique(str_split($contact_number))) === 1) {
+                $errors[] = "All digits cannot be the same.";
+            }
+        }
+        if (!empty($location) && !preg_match($location_pattern, $location)) {
+            $errors[] = "Location should only contain letters and spaces.";
+        }
+        // For any client fields left empty, store 'N/A' to satisfy NOT NULL constraints
+        if (empty($owner_name)) { $owner_name = 'N/A'; }
+        if (empty($contact_number)) { $contact_number = 'N/A'; }
+        if (empty($location)) { $location = 'N/A'; }
+    } else {
+        $owner_name = 'N/A';
+        $contact_number = 'N/A';
+        $location = 'N/A';
     }
     
     // Validate dates
@@ -349,6 +352,29 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
             justify-content: center;
             transition: opacity 0.4s ease;
         }
+        /* Mobile responsiveness to mirror staffdashboard */
+        @media (max-width: 768px) {
+            .main-content {
+                margin-left: 0;
+                padding: 1rem;
+                padding-top: 70px;
+            }
+            [data-aos] {
+                opacity: 1 !important;
+                transform: none !important;
+            }
+            /* Stack footer action buttons neatly on mobile */
+            .text-center.mt-6 {
+                display: grid;
+                grid-template-columns: 1fr;
+                gap: 0.75rem;
+                text-align: center;
+            }
+            .text-center.mt-6 .custom-btn {
+                width: 100%;
+                margin-right: 0 !important;
+            }
+        }
         .loading-spinner {
             width: 40px;
             height: 40px;
@@ -515,7 +541,7 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
     }
     ?>
     <div class="main-content">
-        <div class="welcome-card-wrapper mb-6">
+        <div class="welcome-card-wrapper mb-6 w-full max-w-6xl mx-auto">
             <div class="card welcome-card" data-aos="zoom-in">
                 <div class="p-6 relative">
                     <h2 class="text-2xl font-bold tracking-tight">Add a New Project 📝</h2>
@@ -594,34 +620,33 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
 
                     <!-- Sidebar Column -->
                     <div class="lg:col-span-1">
-                        <div class="form-section">
-                            <div class="section-header">
-                                <h5><i class="fas fa-user me-2"></i>Client Information</h5>
-                            </div>
+            <div class="form-section">
+                <div class="section-header">
+                    <h5><i class="fas fa-user me-2"></i>Client Information</h5>
+                </div>
+                <div class="form-group">
+                    <label class="form-label">
+                        <i class="fas fa-user text-success me-2"></i>Owner's Name
+                    </label>
+                    <input type="text" class="form-control" id="owner_name" name="owner_name">
+                    <div class="error-message" id="ownerNameError"></div>
+                </div>
 
-                            <div class="form-group">
-                                <label class="form-label">
-                                    <i class="fas fa-user text-success me-2"></i>Owner's Name <span class="text-danger">*</span>
-                                </label>
-                                <input type="text" class="form-control" id="owner_name" name="owner_name" required>
-                                <div class="error-message" id="ownerNameError"></div>
-                            </div>
+                <div class="form-group">
+                    <label class="form-label">
+                        <i class="fas fa-phone text-success me-2"></i>Contact Number
+                    </label>
+                    <input type="tel" class="form-control" id="contact_number" name="contact_number">
+                    <div class="error-message" id="contactNumberError"></div>
+                </div>
 
-                            <div class="form-group">
-                                <label class="form-label">
-                                    <i class="fas fa-phone text-success me-2"></i>Contact Number <span class="text-danger">*</span>
-                                </label>
-                                <input type="tel" class="form-control" id="contact_number" name="contact_number" required>
-                                <div class="error-message" id="contactNumberError"></div>
-                            </div>
-
-                            <div class="form-group">
-                                <label class="form-label">
-                                    <i class="fas fa-map-marker-alt text-success me-2"></i>Project Location <span class="text-danger">*</span>
-                                </label>
-                                <input type="text" class="form-control" id="location" name="location" required>
-                                <div class="error-message" id="locationError"></div>
-                            </div>
+                <div class="form-group">
+                    <label class="form-label">
+                        <i class="fas fa-map-marker-alt text-success me-2"></i>Project Location
+                    </label>
+                    <input type="text" class="form-control" id="location" name="location">
+                    <div class="error-message" id="locationError"></div>
+                </div>
 
                             <div class="form-group">
                                 <label class="form-label">

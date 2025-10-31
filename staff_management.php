@@ -483,7 +483,6 @@ if (isset($_POST['pending_action']) && isset($_POST['pending_staff_id'])) {
             $stmt_login->bind_param("i", $staff_id);
              if (!$stmt_login->execute()) { throw new Exception("Error rejecting staff (tbl_login): " . $stmt_login->error); }
 
-
             // Commit transaction
             $conn->commit();
             $_SESSION['success_message'] = "Staff account rejected and deactivated.";
@@ -519,6 +518,36 @@ $pending_result = $conn->query($pending_sql);
 // Fetch pending invites
 $invites_sql = "SELECT * FROM tbl_staff_invites WHERE is_used = 0 AND expires_at > NOW() ORDER BY created_at DESC";
 $invites_result = $conn->query($invites_sql);
+
+// Get current assigned staff
+$stmt = $conn->prepare("SELECT s.staff_id, CONCAT(s.first_name, ' ', s.last_name) as full_name, l.email, sqm.assigned_at 
+                        FROM staff_query_manager sqm 
+                        JOIN tbl_staff s ON sqm.staff_id = s.staff_id 
+                        JOIN tbl_login l ON s.login_id = l.login_id
+                        WHERE sqm.is_active = 1 
+                        ORDER BY sqm.assigned_at DESC LIMIT 1");
+$stmt->execute();
+$current_staff = $stmt->get_result()->fetch_assoc();
+
+// Get all accepted & active staff
+$stmt = $conn->prepare("SELECT s.login_id, s.staff_id, CONCAT(s.first_name, ' ', s.last_name) as full_name, l.email 
+                        FROM tbl_staff s 
+                        JOIN tbl_login l ON s.login_id = l.login_id 
+                        WHERE s.status = 'accepted' AND l.is_active = 1");
+$stmt->execute();
+$all_staff = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
+
+// Fetch query management history
+$history_sql = "SELECT sqm.staff_id, sqm.assigned_at, sqm.is_active, s.first_name, s.last_name, l.email, a.full_name as assigned_by
+                FROM staff_query_manager sqm
+                LEFT JOIN tbl_staff s ON sqm.staff_id = s.staff_id
+                LEFT JOIN tbl_login l ON s.login_id = l.login_id
+                LEFT JOIN tbl_admin a ON sqm.assigned_by_admin_id = a.admin_id
+                ORDER BY sqm.assigned_at DESC";
+$history_result = $conn->query($history_sql);
+
+// Determine active section
+$section = isset($_GET['section']) ? $_GET['section'] : 'staff';
 ?>
 
 <!DOCTYPE html>
@@ -533,7 +562,7 @@ $invites_result = $conn->query($invites_sql);
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
     <!-- Google Fonts -->
     <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&display=swap" rel="stylesheet">
-    <!-- SweetAlert2 CSS -->
+    <!-- SweetAlert2 -->
     <link href="https://cdn.jsdelivr.net/npm/sweetalert2@11/dist/sweetalert2.min.css" rel="stylesheet">
     <style>
         :root {
@@ -562,12 +591,32 @@ $invites_result = $conn->query($invites_sql);
             box-shadow: 0 0 20px rgba(0, 0, 0, 0.05);
             border-right: 1px solid rgba(0, 0, 0, 0.05);
             z-index: 1040;
+            overflow-y: auto;
         }
+        .sidebar-header {
+            display: none;
+            align-items: center;
+            justify-content: space-between;
+            margin-bottom: 1rem;
+        }
+        .hamburger {
+            display: none;
+            font-size: 1.5rem;
+            cursor: pointer;
+            color: var(--primary-color);
+            padding: 8px 10px;
+            border-radius: 8px;
+            transition: background 0.2s ease;
+        }
+        .hamburger:hover { background: #f3f6f4; }
         .sidebar .nav-link {
             color: var(--dark-color);
             margin: 8px 0;
             border-radius: 10px;
             transition: all 0.3s ease;
+            position: relative;
+            display: flex;
+            align-items: center;
         }
         .sidebar .nav-link:hover, .sidebar .nav-link.active {
             background-color: var(--secondary-color);
@@ -583,6 +632,7 @@ $invites_result = $conn->query($invites_sql);
             min-height: 100vh;
             transition: margin-left 0.3s;
         }
+        
         @media (max-width: 991.98px) {
             .sidebar {
                 position: static;
@@ -590,11 +640,44 @@ $invites_result = $conn->query($invites_sql);
                 min-width: unset;
                 max-width: unset;
                 height: auto;
+                position: relative;
             }
             .main-content {
                 margin-left: 0;
             }
+            .sidebar-header { 
+                display: flex; 
+                padding: 1rem 1rem 0;
+            }
+            .hamburger { 
+                display: block; 
+            }
+            .sidebar .nav.flex-column { 
+                display: none; 
+                padding: 0 1rem;
+            }
+            .sidebar .nav.flex-column.mobile-show { 
+                display: flex !important; 
+            }
+            .logout-container { 
+                display: none; 
+                position: static; 
+                padding: 1rem;
+                margin-top: 0;
+            }
+            .logout-container.mobile-show { 
+                display: block !important; 
+            }
+            .sidebar-dropdown-menu {
+                position: static;
+                box-shadow: none;
+                border: none;
+                padding-left: 1.5rem;
+            }
+            .mb-4.d-flex.align-items-center.justify-content-center { display: none !important; }
+            .mb-0.text-center { display: none !important; }
         }
+
         .card {
             border: 1px solid #e0e0e0;
             border-radius: 14px;
@@ -616,7 +699,7 @@ $invites_result = $conn->query($invites_sql);
             padding: 1rem 1.5rem;
         }
         .card-body {
-            padding: 1.5rem 1.5rem 1.25rem 1.5rem;
+            padding: 1.5rem;
             border-radius: 0 0 14px 14px;
             background: #f8f9fa;
         }
@@ -664,6 +747,13 @@ $invites_result = $conn->query($invites_sql);
             right: 0;
             padding: 0 1.5rem;
             margin-top: auto;
+        }
+
+        @media (max-width: 991.98px) {
+            .logout-container {
+                position: static;
+                padding: 1rem;
+            }
         }
 
         .logout-btn {
@@ -726,15 +816,9 @@ $invites_result = $conn->query($invites_sql);
         }
 
         @keyframes badge-pulse {
-            0% {
-                box-shadow: 0 0 0 0 rgba(220, 53, 69, 0.4);
-            }
-            70% {
-                box-shadow: 0 0 0 10px rgba(220, 53, 69, 0);
-            }
-            100% {
-                box-shadow: 0 0 0 0 rgba(220, 53, 69, 0);
-            }
+            0% { box-shadow: 0 0 0 0 rgba(220, 53, 69, 0.4); }
+            70% { box-shadow: 0 0 0 10px rgba(220, 53, 69, 0); }
+            100% { box-shadow: 0 0 0 0 rgba(220, 53, 69, 0); }
         }
 
         .nav-link .notification-badge {
@@ -745,24 +829,21 @@ $invites_result = $conn->query($invites_sql);
             transform: scale(1.1);
         }
 
-        /* SweetAlert2 styles */
-        .my-swal-popup {
-            font-family: 'Poppins', sans-serif;
-            border-radius: 15px;
+        /* Mobile menu overlay */
+        .mobile-menu-overlay {
+            display: none;
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.5);
+            z-index: 1039;
         }
-        .my-swal-title {
-            font-weight: 600;
-            font-size: 1.5rem;
+        .mobile-menu-overlay.show {
+            display: block;
         }
-        .my-swal-content {
-            font-size: 1.1rem;
-        }
-        .my-swal-confirm-button, .my-swal-cancel-button {
-            padding: 12px 25px;
-            font-size: 1rem;
-            font-weight: 500;
-            border-radius: 8px;
-        }
+
         .search-box {
             position: relative;
         }
@@ -784,145 +865,31 @@ $invites_result = $conn->query($invites_sql);
         .search-box button:hover {
             opacity: 1;
         }
-
-        /* Staff Assignment Section Styles */
-        .staff-assignment-section .card {
-            border: 1px solid #e0e0e0;
-            border-radius: 14px;
-            box-shadow: 0 2px 8px rgba(0,0,0,0.04);
-            background: #fff;
-        }
-
-        .staff-assignment-section .card-title {
-            color: var(--primary-color);
-            font-weight: 600;
-            font-size: 1.1rem;
-            margin-bottom: 1rem;
-        }
-
-        .staff-info {
-            background: #f8f9fa;
-            padding: 12px 16px;
-            border-radius: 8px;
-            border-left: 3px solid var(--primary-color);
-        }
-
-        .staff-name {
-            font-weight: 600;
-            color: #2c3e50;
-            font-size: 1.05rem;
-            display: block;
-            margin-bottom: 4px;
-        }
-
-        .staff-info small {
-            display: block;
-            color: #6c757d;
-            margin-top: 4px;
-        }
-
-        .staff-info small i {
-            width: 16px;
-            color: #adb5bd;
-        }
-
-        .staff-assignment-form select.form-select {
-            border-radius: 8px;
-            border: 1.5px solid #e0e0e0;
-            padding: 10px 14px;
-            font-size: 0.95rem;
-        }
-
-        .staff-assignment-form select.form-select:focus {
-            border-color: var(--primary-color);
-            box-shadow: 0 2px 8px rgba(25, 135, 84, 0.10);
-        }
-
-        .staff-assignment-form label {
-            color: #2c3e50;
-            font-weight: 500;
-            font-size: 0.95rem;
-            margin-bottom: 8px;
-        }
-
-        @media (max-width: 991.98px) {
-            .staff-assignment-section .row {
-                gap: 1rem;
-            }
-            .staff-assignment-section .col-md-4 {
-                width: 100%;
-            }
-        }
-
-        /* Query Management History Styles */
-        .table {
-            margin-bottom: 0;
-        }
-
-        .table th {
-            background: #f8f9fa;
-            font-weight: 600;
-            color: #2c3e50;
-            padding: 1rem;
-        }
-
-        .table td {
-            padding: 1rem;
-        }
-
-        .table tbody tr {
-            transition: all 0.3s ease;
-        }
-
-        .table tbody tr:hover {
-            background-color: rgba(40, 167, 69, 0.05);
-        }
-
-        .table .badge {
-            padding: 0.5em 0.8em;
-            font-weight: 500;
-            letter-spacing: 0.3px;
-        }
-
-        .table .btn-sm {
-            padding: 0.4rem 0.8rem;
-            font-size: 0.875rem;
-            border-radius: 6px;
-            transition: all 0.3s ease;
-        }
-
-        .table .btn-sm i {
-            font-size: 0.8rem;
-        }
-
-        .table .btn-sm:hover {
-            transform: translateY(-1px);
-            box-shadow: 0 4px 8px rgba(0,0,0,0.1);
-        }
-
-        .table-responsive {
-            border-radius: 8px;
-            border: 1px solid #e0e0e0;
-        }
-
-        .fw-medium {
-            font-weight: 500;
-        }
-
-        @media (max-width: 768px) {
-            .table td, .table th {
-                white-space: nowrap;
-            }
-        }
     </style>
 </head>
 <body>
     <div class="container-fluid">
         <div class="row">
+            <!-- Mobile Menu Overlay -->
+            <div class="mobile-menu-overlay" id="mobileMenuOverlay"></div>
+            
             <!-- Sidebar -->
             <div class="col-md-3 col-lg-2 px-0 sidebar">
                 <div class="p-4">
-                    <div class="mb-4 d-flex align-items-center justify-content-center">
+                    <div class="sidebar-header">
+                        <div class="d-flex align-items-center">
+                            <div style="background:#fff; border-radius:12px; box-shadow:0 2px 8px rgba(0,0,0,0.08); padding:12px 18px; display:flex; flex-direction:column; align-items:center; min-width:90px;">
+                                <span style="font-size:1.5rem; font-weight:700; color:var(--primary-color); line-height:1;">leaf</span>
+                                <span style="font-size:1.1rem; font-weight:700; color:var(--primary-color); line-height:1;">
+                                    <span style="font-size:0.9rem; font-weight:600;">&amp;</span> root
+                                </span>
+                            </div>
+                        </div>
+                        <div class="hamburger" id="staffHamburger" aria-label="Toggle navigation" tabindex="0">
+                            <i class="fas fa-bars"></i>
+                        </div>
+                    </div>
+                    <div class="mb-4 d-none d-lg-flex align-items-center justify-content-center">
                         <div style="background:#fff; border-radius:12px; box-shadow:0 2px 8px rgba(0,0,0,0.08); padding:12px 18px; display:flex; flex-direction:column; align-items:center; min-width:90px;">
                             <span style="font-size:1.5rem; font-weight:700; color:var(--primary-color); line-height:1;">leaf</span>
                             <span style="font-size:1.1rem; font-weight:700; color:var(--primary-color); line-height:1;">
@@ -930,31 +897,19 @@ $invites_result = $conn->query($invites_sql);
                             </span>
                         </div>
                     </div>
-                    <h4 class="mb-0 text-center" style="font-weight:700; color:var(--primary-color); letter-spacing:1px;">Leaf and Roots</h4>
-                    <ul class="nav flex-column">
+                    <h4 class="mb-0 text-center d-none d-lg-block" style="font-weight:700; color:var(--primary-color); letter-spacing:1px;">Leaf and Roots</h4>
+                    <ul class="nav flex-column" id="staffSidebarNav">
                         <li class="nav-item">
                             <a class="nav-link" href="admindashboard.php"><i class="fas fa-home me-2"></i>Dashboard</a>
                         </li>
-                        <!-- <li class="nav-item">
-                            <a class="nav-link" href="plant_add.php"><i class="fas fa-seedling me-2"></i>Plants</a>
-                        </li>
-                        <li class="nav-item">
-                            <a class="nav-link" href="category add.php"><i class="fas fa-tag me-2"></i>Category</a>
-                        </li> -->
                         <li class="nav-item prune-dropdown-parent">
-                            <a class="nav-link active" href="#" id="pruneManagerLink" aria-haspopup="true" aria-expanded="false" tabindex="0">
+                            <a class="nav-link<?php echo ($section == 'staff') ? ' active' : ''; ?>" href="prune_manager.php" id="pruneManagerLink" aria-haspopup="true" aria-expanded="false" tabindex="0">
                                 <i class="fas fa-scissors me-2"></i>Prune Manager
                             </a>
                             <div class="sidebar-dropdown-menu" id="pruneDropdownMenu">
-                                <a href="prune_manager.php?section=plant" class="dropdown-item" role="menuitem" tabindex="0">
-                                    <i class="fas fa-seedling me-2"></i>Plant Management
-                                </a>
-                                <a href="prune_manager.php?section=category" class="dropdown-item" role="menuitem" tabindex="0">
-                                    <i class="fas fa-tag me-2"></i>Category Management
-                                </a>
-                                <a href="staff_management.php?section=staff" class="dropdown-item active" role="menuitem" tabindex="0">
-                                    <i class="fas fa-user-friends me-2"></i>Staff Management
-                                </a>
+                                <a href="prune_manager.php?section=plant" class="dropdown-item<?php echo ($section == 'plant') ? ' active' : ''; ?>" role="menuitem" tabindex="0"><i class="fas fa-seedling me-2"></i>Plant Management</a>
+                                <a href="prune_manager.php?section=category" class="dropdown-item<?php echo ($section == 'category') ? ' active' : ''; ?>" role="menuitem" tabindex="0"><i class="fas fa-tag me-2"></i>Category Management</a>
+                                <a href="staff_management.php?section=staff" class="dropdown-item<?php echo ($section == 'staff') ? ' active' : ''; ?>" role="menuitem" tabindex="0"><i class="fas fa-user-friends me-2"></i>Staff Management</a>
                             </div>
                         </li>
                         <li class="nav-item project-dropdown-parent">
@@ -962,12 +917,7 @@ $invites_result = $conn->query($invites_sql);
                                 <i class="fas fa-project-diagram me-2"></i>Projects
                             </a>
                             <div class="sidebar-dropdown-menu" id="projectDropdownMenu" role="menu" aria-label="Project Submenu">
-                                <!-- <a href="add_blog.php" class="dropdown-item" role="menuitem" tabindex="0">
-                                    <i class="fas fa-plus me-2"></i>Add Project
-                                </a> -->
-                                <a href="manage_project.php" class="dropdown-item" role="menuitem" tabindex="0">
-                                    <i class="fas fa-tasks me-2"></i>Manage Projects
-                                </a>
+                                <a href="manage_project.php" class="dropdown-item" role="menuitem" tabindex="0"><i class="fas fa-tasks me-2"></i>Manage Projects</a>
                             </div>
                         </li>
                         <li class="nav-item">
@@ -985,7 +935,7 @@ $invites_result = $conn->query($invites_sql);
                             <a class="nav-link" href="settings.php"><i class="fas fa-cog me-2"></i>Settings</a>
                         </li>
                     </ul>
-                    <div class="logout-container">
+                    <div class="logout-container" id="staffLogoutContainer">
                         <a href="logout.php" class="logout-btn">
                             <i class="fas fa-sign-out-alt"></i>
                             <span class="btn-text">Logout</span>
@@ -993,398 +943,237 @@ $invites_result = $conn->query($invites_sql);
                     </div>
                 </div>
             </div>
+
             <!-- Main Content -->
             <div class="col-md-9 col-lg-10 main-content">
                 <div class="p-4">
-                    <!-- Top Bar -->
-                    <div class="mb-4"></div>
                     <div class="text-center mb-4">
-                        <h2 style="font-weight:700; color:var(--primary-color); font-size:2.2rem; letter-spacing:0.5px; text-shadow:0 2px 8px rgba(0,168,89,0.08); display:inline-flex; align-items:center; gap:0.5rem;">
+                        <h2 style="font-weight:700; color:var(--primary-color); font-size:2.2rem; letter-spacing:0.5px; text-shadow:0 2px 8px rgba(0,168,89,0.08);">
                             <i class="fas fa-users"></i> Staff Management
                         </h2>
                         <div style="width:80px; height:4px; background:linear-gradient(90deg, var(--primary-color), #81c784); border-radius:2px; margin:16px auto 0 auto;"></div>
                     </div>
 
-                    <!-- Form Container -->
-                    <div class="row justify-content-center">
-                        <div class="form-container">
-                            <?php if (isset($_SESSION['success_message'])): ?>
-                                <div class="alert alert-success alert-dismissible fade show" role="alert">
-                                    <?php 
-                                    echo $_SESSION['success_message'];
-                                    unset($_SESSION['success_message']);
-                                    ?>
-                                    <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
-                                </div>
-                            <?php endif; ?>
+                    <?php if (isset($_SESSION['success_message'])): ?>
+                        <div class="alert alert-success alert-dismissible fade show" role="alert">
+                            <?php echo $_SESSION['success_message']; unset($_SESSION['success_message']); ?>
+                            <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+                        </div>
+                    <?php endif; ?>
 
-                            <?php if (isset($_SESSION['error_message'])): ?>
-                                <div class="alert alert-danger alert-dismissible fade show" role="alert">
-                                    <?php 
-                                    echo $_SESSION['error_message'];
-                                    unset($_SESSION['error_message']);
-                                    ?>
-                                    <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
-                                </div>
-                            <?php endif; ?>
+                    <?php if (isset($_SESSION['error_message'])): ?>
+                        <div class="alert alert-danger alert-dismissible fade show" role="alert">
+                            <?php echo $_SESSION['error_message']; unset($_SESSION['error_message']); ?>
+                            <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+                        </div>
+                    <?php endif; ?>
 
-                            <!-- Invite Form -->
-                            <div class="card mb-4">
-                                <div class="card-header">
-                                    <h5 class="mb-0"><i class="fas fa-user-plus me-2"></i>Invite New Staff Member</h5>
+                    <!-- Invite Staff -->
+                    <div class="card mb-4">
+                        <div class="card-header">
+                            <h5 class="mb-0"><i class="fas fa-user-plus me-2"></i>Invite New Staff Member</h5>
+                        </div>
+                        <div class="card-body">
+                            <form method="POST" class="row g-3">
+                                <div class="col-md-8">
+                                    <input type="email" class="form-control" name="email" placeholder="Enter email address" required>
                                 </div>
-                                <div class="card-body">
-                                    <form method="POST" class="row g-3 align-items-end">
-                                        <div class="col-md-8">
-                                            <label for="email" class="form-label">Email Address</label>
-                                            <input type="email" class="form-control" id="email" name="email" 
-                                                   placeholder="Enter staff member's email address" required>
+                                <div class="col-md-4">
+                                    <button type="submit" name="invite_staff" class="btn btn-success w-100">
+                                        <i class="fas fa-paper-plane me-2"></i>Send Invite
+                                    </button>
+                                </div>
+                            </form>
+                        </div>
+                    </div>
+
+                    <!-- Pending Invites -->
+                    <div class="card mb-4">
+                        <div class="card-header">
+                            <h5 class="mb-0"><i class="fas fa-clock me-2"></i>Pending Invitations</h5>
+                        </div>
+                        <div class="card-body">
+                            <?php if ($invites_result->num_rows > 0): ?>
+                                <?php while ($invite = $invites_result->fetch_assoc()): ?>
+                                    <div class="bg-light rounded shadow-sm p-3 mb-3 w-100 d-flex flex-column flex-sm-row align-items-sm-center justify-content-between gap-2 gap-sm-3">
+                                        <div class="flex-fill">
+                                            <div class="fw-semibold" style="word-break:break-all;font-size:1.08rem;"> <?php echo htmlspecialchars($invite['email']); ?> </div>
+                                            <div class="small text-muted mt-1"><i class="fas fa-clock text-warning me-1"></i>Expires: <?php echo date('M d, Y H:i', strtotime($invite['expires_at'])); ?></div>
                                         </div>
-                                        <div class="col-md-4">
-                                            <button type="submit" name="invite_staff" class="btn btn-success w-100">
-                                                <i class="fas fa-paper-plane me-2"></i>
-                                                Send Invitation
-                                            </button>
+                                        <span class="badge bg-warning align-self-start align-self-sm-center" style="font-size: 0.98rem; padding: 0.55em 1.2em; border-radius: 20px; white-space:nowrap;">Pending</span>
+                                    </div>
+                                <?php endwhile; ?>
+                            <?php else: ?>
+                                <p class="text-muted text-center">No pending invitations</p>
+                            <?php endif; ?>
+                        </div>
+                    </div>
+
+                    <!-- Pending Staff -->
+                    <div class="card mb-4">
+                        <div class="card-header">
+                            <h5 class="mb-0"><i class="fas fa-user-clock me-2"></i>Pending Staff Applications</h5>
+                        </div>
+                        <div class="card-body">
+                            <?php if ($pending_result->num_rows > 0): ?>
+                                <?php while ($staff = $pending_result->fetch_assoc()): ?>
+                                    <div class="border rounded p-3 mb-3">
+                                        <div class="d-flex justify-content-between">
+                                            <div>
+                                                <h6><?php echo htmlspecialchars($staff['first_name'] . ' ' . $staff['last_name']); ?></h6>
+                                                <small><?php echo htmlspecialchars($staff['email']); ?> | <?php echo htmlspecialchars($staff['phone_number']); ?></small>
+                                            </div>
+                                            <div>
+                                                <form method="POST" class="d-inline">
+                                                    <input type="hidden" name="pending_staff_id" value="<?php echo $staff['login_id']; ?>">
+                                                    <input type="hidden" name="pending_action" value="accept_staff">
+                                                    <button type="submit" class="btn btn-success btn-sm">Accept</button>
+                                                </form>
+                                                <form method="POST" class="d-inline ms-1">
+                                                    <input type="hidden" name="pending_staff_id" value="<?php echo $staff['login_id']; ?>">
+                                                    <input type="hidden" name="pending_action" value="reject_staff">
+                                                    <button type="submit" class="btn btn-danger btn-sm">Reject</button>
+                                                </form>
+                                            </div>
                                         </div>
+                                    </div>
+                                <?php endwhile; ?>
+                            <?php else: ?>
+                                <p class="text-muted text-center">No pending applications</p>
+                            <?php endif; ?>
+                        </div>
+                    </div>
+
+                    <!-- Query Manager Assignment -->
+                    <div class="card mb-4">
+                        <div class="card-header">
+                            <h5 class="mb-0"><i class="fas fa-user-tie me-2"></i>Query Manager</h5>
+                        </div>
+                        <div class="card-body">
+                            <?php if ($current_staff): ?>
+                                <div class="alert alert-success">
+                                    <strong>Assigned:</strong> <?php echo htmlspecialchars($current_staff['full_name']); ?> 
+                                    <small class="d-block">(<?php echo htmlspecialchars($current_staff['email']); ?>)</small>
+                                    <form method="POST" class="mt-2">
+                                        <input type="hidden" name="action" value="remove">
+                                        <input type="hidden" name="staff_id" value="<?php echo $current_staff['staff_id']; ?>">
+                                        <button type="submit" class="btn btn-sm btn-danger">Remove</button>
                                     </form>
                                 </div>
-                            </div>
+                            <?php else: ?>
+                                <p class="text-muted">No staff assigned.</p>
+                            <?php endif; ?>
 
-                            <!-- Pending Invites -->
-                            <div class="card mb-4">
-                                <div class="card-header">
-                                    <h5 class="mb-0"><i class="fas fa-clock me-2"></i>Pending Invitations</h5>
-                                </div>
-                                <div class="card-body">
-                                    <?php if ($invites_result->num_rows > 0): ?>
-                                        <?php while ($invite = $invites_result->fetch_assoc()): ?>
-                                            <div class="invite-item" style="background: #f8f9fa; border-radius: 10px; padding: 1rem 1.2rem; margin-bottom: 1rem; box-shadow: 0 2px 8px rgba(25,135,84,0.06);">
-                                                <div class="d-flex justify-content-between align-items-center">
-                                                    <div>
-                                                        <div class="invite-email mb-1">
-                                                            <i class="fas fa-envelope text-success me-2"></i>
-                                                            <span style="font-weight: 500; color: var(--primary-color);">Email sent to:</span>
-                                                            <span class="text-dark" style="font-weight: 600; letter-spacing: 0.5px;"> <?php echo htmlspecialchars($invite['email']); ?></span>
-                                                        </div>
-                                                        <div class="invite-expiry">
-                                                            <i class="fas fa-clock text-warning me-2"></i>
-                                                            <span style="color: #6c757d;">Expires:</span> <?php echo date('M d, Y H:i', strtotime($invite['expires_at'])); ?>
-                                                        </div>
-                                                    </div>
-                                                    <span class="badge bg-warning" style="font-size: 0.95rem; padding: 0.5em 1.1em; border-radius: 20px;">Pending</span>
-                                                </div>
-                                            </div>
-                                        <?php endwhile; ?>
-                                    <?php else: ?>
-                                        <div class="text-center text-muted py-3">
-                                            No pending invitations
-                                        </div>
-                                    <?php endif; ?>
-                                </div>
-                            </div>
-
-                            <!-- Pending Staff Accounts -->
-                            <div class="card mb-4">
-                                <div class="card-header">
-                                    <h5 class="mb-0"><i class="fas fa-user-clock me-2"></i>Pending Staff Accounts</h5>
-                                </div>
-                                <div class="card-body">
-                                    <?php if ($pending_result->num_rows > 0): ?>
-                                        <?php while ($pending_staff = $pending_result->fetch_assoc()): ?>
-                                            <div class="staff-item" style="background: #fff8e1; border-radius: 10px; padding: 1.2rem; margin-bottom: 1rem; box-shadow: 0 2px 8px rgba(0,0,0,0.06);">
-                                                <div class="d-flex justify-content-between align-items-center">
-                                                    <div>
-                                                        <h6 class="mb-2"><?php echo htmlspecialchars($pending_staff['first_name'] . ' ' . $pending_staff['last_name']); ?></h6>
-                                                        <p class="mb-1"><i class="fas fa-envelope text-success me-2"></i><?php echo htmlspecialchars($pending_staff['email']); ?></p>
-                                                        <p class="mb-1"><i class="fas fa-phone text-success me-2"></i><?php echo htmlspecialchars($pending_staff['phone_number']); ?></p>
-                                                        <p class="mb-0"><i class="fas fa-calendar text-success me-2"></i>Applied: <?php echo date('M d, Y', strtotime($pending_staff['created_at'])); ?></p>
-                                                    </div>
-                                                    <div class="d-flex flex-column align-items-end">
-                                                        <span class="badge bg-warning mb-2" style="font-size: 0.95rem; padding: 0.5em 1.1em; border-radius: 20px;">Pending Review</span>
-                                                        <div class="btn-group">
-                                                            <form method="POST" class="me-2">
-                                                                <input type="hidden" name="pending_staff_id" value="<?php echo $pending_staff['login_id']; ?>">
-                                                                <input type="hidden" name="pending_action" value="accept_staff">
-                                                                <button type="submit" class="btn btn-success">
-                                                                    <i class="fas fa-check-circle me-1"></i>Accept
-                                                                </button>
-                                                            </form>
-                                                            <form method="POST">
-                                                                <input type="hidden" name="pending_staff_id" value="<?php echo $pending_staff['login_id']; ?>">
-                                                                <input type="hidden" name="pending_action" value="reject_staff">
-                                                                <button type="submit" class="btn btn-danger">
-                                                                    <i class="fas fa-times-circle me-1"></i>Reject
-                                                                </button>
-                                                            </form>
-                                                        </div>
-                                                    </div>
-                                                </div>
-                                            </div>
-                                        <?php endwhile; ?>
-                                    <?php else: ?>
-                                        <div class="text-center text-muted py-3">
-                                            No pending staff accounts for review
-                                        </div>
-                                    <?php endif; ?>
-                                </div>
-                            </div>
-
-                            <!-- Staff Assignment Section -->
-                            <?php
-                            // Get current assigned staff
-                            $stmt = $conn->prepare("SELECT s.staff_id, CONCAT(s.first_name, ' ', s.last_name) as first_name, l.email, sqm.assigned_at 
-                                              FROM staff_query_manager sqm 
-                                              JOIN tbl_staff s ON sqm.staff_id = s.staff_id 
-                                              JOIN tbl_login l ON s.login_id = l.login_id
-                                              WHERE sqm.is_active = 1 
-                                              ORDER BY sqm.assigned_at DESC LIMIT 1");
-                            $stmt->execute();
-                            $current_staff = $stmt->get_result()->fetch_assoc();
-
-                            // Get all staff members
-                            $stmt = $conn->prepare("SELECT s.login_id, s.staff_id, CONCAT(s.first_name, ' ', s.last_name) as first_name, l.email 
-                                              FROM tbl_staff s 
-                                              JOIN tbl_login l ON s.login_id = l.login_id 
-                                              WHERE s.status = 'accepted' AND l.is_active = 1");
-                            $stmt->execute();
-                            $all_staff = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
-
-                            // Debug: Print staff members found
-                            error_log("Number of staff members found: " . count($all_staff));
-                            foreach ($all_staff as $staff) {
-                                error_log("Staff member: login_id=" . $staff['login_id'] . ", staff_id=" . $staff['staff_id'] . ", name=" . $staff['first_name']);
-                            }
-                            ?>
-
-                            <div class="staff-assignment-section mb-4">
-                                <div class="card">
-                                    <div class="card-body">
-                                        <h5 class="card-title mb-3">
-                                            <i class="fas fa-user-tie me-2"></i>Query Management Staff
-                                        </h5>
-                                        <div class="current-staff mb-3">
-                                            <?php if ($current_staff): ?>
-                                                <p class="mb-2"><strong>Currently Assigned:</strong></p>
-                                                <div class="d-flex align-items-center justify-content-between">
-                                                    <div class="staff-info">
-                                                        <span class="staff-name"><?php echo htmlspecialchars($current_staff['first_name']); ?></span>
-                                                        <small class="text-muted d-block">
-                                                            <i class="fas fa-envelope me-1"></i><?php echo htmlspecialchars($current_staff['email']); ?>
-                                                        </small>
-                                                        <small class="text-muted d-block">
-                                                            <i class="fas fa-clock me-1"></i>Assigned since: <?php echo date('M d, Y H:i', strtotime($current_staff['assigned_at'])); ?>
-                                                        </small>
-                                                    </div>
-                                                    <form action="staff_management.php" method="POST" class="ms-3">
-                                                        <input type="hidden" name="action" value="remove">
-                                                        <input type="hidden" name="staff_id" value="<?php echo $current_staff['staff_id']; ?>">
-                                                        <button type="submit" class="btn btn-danger remove-staff-btn">
-                                                            <i class="fas fa-user-minus"></i> Remove Staff
-                                                        </button>
-                                                    </form>
-                                                </div>
-                                            <?php else: ?>
-                                                <p class="text-muted mb-2">No staff currently assigned to manage queries.</p>
-                                            <?php endif; ?>
-                                        </div>
-
-                                        <form action="staff_management.php" method="POST" class="staff-assignment-form">
-                                            <div class="row align-items-end">
-                                                <div class="col-md-8">
-                                                    <label for="staff_id" class="form-label">Assign New Staff Member</label>
-                                                    <select name="staff_id" id="staff_id" class="form-select" required>
-                                                        <option value="">Select Staff Member</option>
-                                                        <?php foreach ($all_staff as $staff): ?>
-                                                            <option value="<?php echo $staff['login_id']; ?>"
-                                                                <?php echo ($current_staff && $current_staff['staff_id'] == $staff['staff_id']) ? 'selected' : ''; ?>>
-                                                                <?php echo htmlspecialchars($staff['first_name']); ?> (<?php echo htmlspecialchars($staff['email']); ?>)
-                                                            </option>
-                                                        <?php endforeach; ?>
-                                                    </select>
-                                                </div>
-                                                <div class="col-md-4">
-                                                    <input type="hidden" name="action" value="assign">
-                                                    <button type="submit" class="btn btn-primary w-100">
-                                                        <i class="fas fa-user-plus me-2"></i>Assign Staff
-                                                    </button>
-                                                </div>
-                                            </div>
-                                        </form>
+                            <form method="POST" class="mt-3">
+                                <div class="row g-3">
+                                    <div class="col-md-8">
+                                        <select name="staff_id" class="form-select" required>
+                                            <option value="">Select Staff</option>
+                                            <?php foreach ($all_staff as $s): ?>
+                                                <option value="<?php echo $s['login_id']; ?>">
+                                                    <?php echo htmlspecialchars($s['full_name']); ?> (<?php echo htmlspecialchars($s['email']); ?>)
+                                                </option>
+                                            <?php endforeach; ?>
+                                        </select>
+                                    </div>
+                                    <div class="col-md-4">
+                                        <input type="hidden" name="action" value="assign">
+                                        <button type="submit" class="btn btn-primary w-100">Assign</button>
                                     </div>
                                 </div>
-                            </div>
+                            </form>
+                        </div>
+                    </div>
 
-                            <?php
-                            // Fetch all staff query management history
-                            $query_history_sql = "SELECT 
-                                sqm.staff_id,
-                                sqm.assigned_at,
-                                sqm.is_active,
-                                s.first_name,
-                                s.last_name,
-                                s.login_id,
-                                l.email,
-                                CONCAT(a.full_name) as assigned_by
-                                FROM staff_query_manager sqm
-                                LEFT JOIN tbl_staff s ON sqm.staff_id = s.staff_id
-                                LEFT JOIN tbl_login l ON s.login_id = l.login_id
-                                LEFT JOIN tbl_admin a ON sqm.assigned_by_admin_id = a.admin_id
-                                ORDER BY sqm.assigned_at DESC";
-                            $query_history_result = $conn->query($query_history_sql);
-                            ?>
-
-                            <!-- Query Management History -->
-                            <div class="card mb-4">
-                                <div class="card-header">
-                                    <h5 class="mb-0">
-                                        <i class="fas fa-history me-2"></i>Query Management History
-                                    </h5>
-                                </div>
-                                <div class="card-body">
-                                    <?php if ($query_history_result && $query_history_result->num_rows > 0): ?>
-                                        <div class="table-responsive">
-                                            <table class="table table-hover align-middle">
-                                                <thead>
-                                                    <tr>
-                                                        <th>Staff Name</th>
-                                                        <th>Email</th>
-                                                        <th>Assigned By</th>
-                                                        <th>Assigned Date</th>
-                                                        <th>Status</th>
-                                                        <th>Actions</th>
-                                                    </tr>
-                                                </thead>
-                                                <tbody>
-                                                    <?php while ($history = $query_history_result->fetch_assoc()): ?>
-                                                        <tr>
-                                                            <td>
-                                                                <div class="d-flex align-items-center">
-                                                                    <div class="staff-avatar-sm bg-light rounded-circle me-2 d-flex align-items-center justify-content-center" style="width: 32px; height: 32px;">
-                                                                        <i class="fas fa-user-circle text-secondary"></i>
-                                                                    </div>
-                                                                    <span class="fw-medium">
-                                                                        <?php echo htmlspecialchars($history['first_name'] . ' ' . $history['last_name']); ?>
-                                                                    </span>
-                                                                </div>
-                                                            </td>
-                                                            <td><?php echo htmlspecialchars($history['email']); ?></td>
-                                                            <td><?php echo htmlspecialchars($history['assigned_by']); ?></td>
-                                                            <td><?php echo date('M d, Y H:i', strtotime($history['assigned_at'])); ?></td>
-                                                            <td>
-                                                                <span class="badge <?php echo $history['is_active'] ? 'bg-success' : 'bg-secondary'; ?>">
-                                                                    <?php echo $history['is_active'] ? 'Active' : 'Inactive'; ?>
-                                                                </span>
-                                                            </td>
-                                                            <td>
-                                                                <?php if ($history['is_active']): ?>
-                                                                    <form action="staff_management.php" method="POST" class="d-inline-block">
-                                                                        <input type="hidden" name="action" value="remove">
-                                                                        <input type="hidden" name="staff_id" value="<?php echo $history['staff_id']; ?>">
-                                                                        <button type="submit" class="btn btn-sm btn-danger">
-                                                                            <i class="fas fa-user-minus me-1"></i>Remove
-                                                                        </button>
-                                                                    </form>
-                                                                <?php else: ?>
-                                                                    <form action="staff_management.php" method="POST" class="d-inline-block">
-                                                                        <input type="hidden" name="action" value="reactivate">
-                                                                        <input type="hidden" name="staff_id" value="<?php echo $history['staff_id']; ?>">
-                                                                        <button type="submit" class="btn btn-sm btn-success">
-                                                                            <i class="fas fa-user-plus me-1"></i>Reactivate
-                                                                        </button>
-                                                                    </form>
-                                                                <?php endif; ?>
-                                                            </td>
-                                                        </tr>
-                                                    <?php endwhile; ?>
-                                                </tbody>
-                                            </table>
-                                        </div>
-                                    <?php else: ?>
-                                        <div class="text-center py-4">
-                                            <i class="fas fa-history fa-3x text-muted mb-3"></i>
-                                            <h5>No Query Management History</h5>
-                                            <p class="text-muted">No staff members have been assigned to manage queries yet.</p>
-                                        </div>
-                                    <?php endif; ?>
-                                </div>
-                            </div>
-
-                            <!-- Staff List -->
-                            <div class="card">
-                                <div class="card-header d-flex justify-content-between align-items-center">
-                                    <h5 class="mb-0"><i class="fas fa-users me-2"></i>Staff Members</h5>
-                                    <div class="search-box" style="width: 300px;">
-                                        <input type="text" class="form-control" id="searchInput" placeholder="Search staff members...">
-                                    </div>
-                                </div>
-                                <div class="card-body">
-                                    <div class="row" id="staffList">
-                                        <?php if ($result->num_rows > 0): ?>
-                                            <?php while ($staff = $result->fetch_assoc()): ?>
-                                                <?php
-                                                $is_active = $staff['is_active'];
-                                                $status_class = ($is_active == 1) ? 'status-active' : 'status-inactive';
-                                                $status_text = ($is_active == 1) ? 'Active' : 'Inactive';
-                                                $action_text = ($is_active == 1) ? 'Deactivate' : 'Activate';
-                                                $action_class = ($is_active == 1) ? 'btn-danger' : 'btn-success';
-                                                $action_value = ($is_active == 1) ? 'deactivate' : 'activate';
-                                                ?>
-                                                <div class="col-md-6 col-lg-4 staff-item mb-4">
-                                                    <div class="card h-100">
-                                                        <div class="card-body">
-                                                            <div class="d-flex justify-content-between align-items-start mb-3">
-                                                                <div class="d-flex align-items-center">
-                                                                    <div class="staff-avatar">
-                                                                        <i class="fas fa-user"></i>
-                                                                    </div>
-                                                                    <div class="ms-3">
-                                                                        <h5 class="staff-name mb-1"><?php echo htmlspecialchars($staff['first_name'] . ' ' . $staff['last_name']); ?></h5>
-                                                                        <span class="status-badge <?php echo $status_class; ?>">
-                                                                            <i class="fas <?php echo ($is_active == 1) ? 'fa-circle-check' : 'fa-circle-xmark'; ?> me-1"></i>
-                                                                            <?php echo $status_text; ?>
-                                                                        </span>
-                                                                    </div>
-                                                                </div>
-                                                            </div>
-                                                            <div class="staff-details">
-                                                                <div class="staff-info-item">
-                                                                    <i class="fas fa-envelope text-success"></i>
-                                                                    <span><?php echo htmlspecialchars($staff['email']); ?></span>
-                                                                </div>
-                                                                <div class="staff-info-item">
-                                                                    <i class="fas fa-phone text-success"></i>
-                                                                    <span><?php echo htmlspecialchars($staff['phone_number']); ?></span>
-                                                                </div>
-                                                                <div class="staff-info-item">
-                                                                    <i class="fas fa-calendar text-success"></i>
-                                                                    <span>Joined: <?php echo date('M d, Y', strtotime($staff['created_at'])); ?></span>
-                                                                </div>
-                                                            </div>
-                                                            <div class="text-center mt-3">
-                                                                <form method="POST">
-                                                                    <input type="hidden" name="staff_id" value="<?php echo $staff['login_id']; ?>">
-                                                                    <input type="hidden" name="action" value="<?php echo $action_value; ?>">
-                                                                    <button type="submit" class="btn <?php echo $action_class; ?> w-100">
-                                                                        <i class="fas <?php echo ($is_active == 1) ? 'fa-user-slash' : 'fa-user-check'; ?> me-2"></i>
-                                                                        <?php echo $action_text; ?>
-                                                                    </button>
-                                                                </form>
-                                                            </div>
-                                                        </div>
-                                                    </div>
-                                                </div>
+                    <!-- History -->
+                    <div class="card mb-4">
+                        <div class="card-header">
+                            <h5 class="mb-0"><i class="fas fa-history me-2"></i>Assignment History</h5>
+                        </div>
+                        <div class="card-body">
+                            <?php if ($history_result->num_rows > 0): ?>
+                                <div class="table-responsive">
+                                    <table class="table table-sm">
+                                        <thead>
+                                            <tr>
+                                                <th>Staff</th>
+                                                <th>Assigned By</th>
+                                                <th>Date</th>
+                                                <th>Status</th>
+                                                <th>Action</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            <?php while ($h = $history_result->fetch_assoc()): ?>
+                                                <tr>
+                                                    <td><?php echo htmlspecialchars($h['first_name'] . ' ' . $h['last_name']); ?></td>
+                                                    <td><?php echo htmlspecialchars($h['assigned_by']); ?></td>
+                                                    <td><?php echo date('M d, Y', strtotime($h['assigned_at'])); ?></td>
+                                                    <td>
+                                                        <span class="badge <?php echo $h['is_active'] ? 'bg-success' : 'bg-secondary'; ?>">
+                                                            <?php echo $h['is_active'] ? 'Active' : 'Inactive'; ?>
+                                                        </span>
+                                                    </td>
+                                                    <td>
+                                                        <?php if (!$h['is_active']): ?>
+                                                            <form method="POST" class="d-inline">
+                                                                <input type="hidden" name="action" value="reactivate">
+                                                                <input type="hidden" name="staff_id" value="<?php echo $h['staff_id']; ?>">
+                                                                <button type="submit" class="btn btn-sm btn-success">Reactivate</button>
+                                                            </form>
+                                                        <?php endif; ?>
+                                                    </td>
+                                                </tr>
                                             <?php endwhile; ?>
-                                        <?php else: ?>
-                                            <div class="col-12">
-                                                <div class="empty-state text-center py-5">
-                                                    <i class="fas fa-users fa-3x text-muted mb-3"></i>
-                                                    <h4>No Staff Members Found</h4>
-                                                    <p class="text-muted">Start by inviting new staff members to your team.</p>
+                                        </tbody>
+                                    </table>
+                                </div>
+                            <?php else: ?>
+                                <p class="text-muted text-center">No history</p>
+                            <?php endif; ?>
+                        </div>
+                    </div>
+
+                    <!-- Staff List -->
+                    <div class="card">
+                        <div class="card-header d-flex justify-content-between align-items-center">
+                            <h5 class="mb-0"><i class="fas fa-users me-2"></i>Staff Members</h5>
+                            <div class="search-box" style="width: 280px;">
+                                <input type="text" class="form-control" id="staffSearch" placeholder="Search staff...">
+                            </div>
+                        </div>
+                        <div class="card-body">
+                            <div class="row" id="staffList">
+                                <?php if ($result->num_rows > 0): ?>
+                                    <?php while ($staff = $result->fetch_assoc()): ?>
+                                        <div class="col-md-6 col-lg-4 mb-3 staff-card">
+                                            <div class="card h-100">
+                                                <div class="card-body text-center">
+                                                    <div class="avatar mb-3">
+                                                        <i class="fas fa-user-circle fa-3x text-success"></i>
+                                                    </div>
+                                                    <h6 class="mb-1"><?php echo htmlspecialchars($staff['first_name'] . ' ' . $staff['last_name']); ?></h6>
+                                                    <small class="text-muted d-block"><?php echo htmlspecialchars($staff['email']); ?></small>
+                                                    <small class="text-muted d-block"><?php echo htmlspecialchars($staff['phone_number']); ?></small>
+                                                    <span class="badge mt-2 <?php echo $staff['is_active'] ? 'bg-success' : 'bg-danger'; ?>">
+                                                        <?php echo $staff['is_active'] ? 'Active' : 'Inactive'; ?>
+                                                    </span>
+                                                    <div class="mt-3">
+                                                        <form method="POST">
+                                                            <input type="hidden" name="staff_id" value="<?php echo $staff['login_id']; ?>">
+                                                            <input type="hidden" name="action" value="<?php echo $staff['is_active'] ? 'deactivate' : 'activate'; ?>">
+                                                            <button type="submit" class="btn btn-sm <?php echo $staff['is_active'] ? 'btn-danger' : 'btn-success'; ?>">
+                                                                <?php echo $staff['is_active'] ? 'Deactivate' : 'Activate'; ?>
+                                                            </button>
+                                                        </form>
+                                                    </div>
                                                 </div>
                                             </div>
-                                        <?php endif; ?>
-                                    </div>
-                                </div>
+                                        </div>
+                                    <?php endwhile; ?>
+                                <?php else: ?>
+                                    <p class="text-center text-muted">No staff members found.</p>
+                                <?php endif; ?>
                             </div>
                         </div>
                     </div>
@@ -1393,198 +1182,136 @@ $invites_result = $conn->query($invites_sql);
         </div>
     </div>
 
-    <!-- Bootstrap JS -->
+    <!-- Scripts -->
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
-    <!-- SweetAlert2 JS -->
     <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
     <script>
         document.addEventListener('DOMContentLoaded', function() {
-            // Prune Manager dropdown logic
             const pruneLink = document.getElementById('pruneManagerLink');
             const pruneDropdown = document.getElementById('pruneDropdownMenu');
+            const projectLink = document.getElementById('projectManagerLink');
+            const projectDropdown = document.getElementById('projectDropdownMenu');
+            const hamburger = document.getElementById('staffHamburger');
+            const sidebarNav = document.getElementById('staffSidebarNav');
+            const logoutContainer = document.getElementById('staffLogoutContainer');
+            const mobileOverlay = document.getElementById('mobileMenuOverlay');
+            const isMobile = window.innerWidth < 992;
 
+            // Mobile menu toggle function
+            function toggleMobileMenu() {
+                const isActive = sidebarNav.classList.contains('mobile-show');
+                
+                if (isActive) {
+                    sidebarNav.classList.remove('mobile-show');
+                    logoutContainer.classList.remove('mobile-show');
+                    mobileOverlay.classList.remove('show');
+                    document.body.style.overflow = '';
+                } else {
+                    sidebarNav.classList.add('mobile-show');
+                    logoutContainer.classList.add('mobile-show');
+                    mobileOverlay.classList.add('show');
+                    document.body.style.overflow = 'hidden';
+                }
+            }
+
+            // Close mobile menu when clicking overlay
+            if (mobileOverlay) {
+                mobileOverlay.addEventListener('click', function() {
+                    toggleMobileMenu();
+                });
+            }
+
+            // Prune dropdown functionality
             if (pruneLink && pruneDropdown) {
                 pruneLink.addEventListener('click', function(e) {
-                    e.preventDefault();
-                    pruneDropdown.classList.toggle('show');
+                    if (isMobile) {
+                        e.preventDefault();
+                        pruneDropdown.classList.toggle('show');
+                    }
+                });
+            }
+
+            // Project dropdown functionality
+            if (projectLink && projectDropdown) {
+                projectLink.addEventListener('click', function(e) {
+                    if (isMobile) {
+                        e.preventDefault();
+                        projectDropdown.classList.toggle('show');
+                    }
+                });
+            }
+
+            // Hamburger menu functionality
+            if (hamburger && sidebarNav && logoutContainer) {
+                hamburger.addEventListener('click', function(e) {
+                    e.stopPropagation();
+                    toggleMobileMenu();
                 });
                 
-                // Close dropdown when clicking outside
-                document.addEventListener('click', function(e) {
+                hamburger.addEventListener('keypress', function(e) { 
+                    if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        toggleMobileMenu();
+                    }
+                });
+            }
+
+            // Close dropdowns when clicking outside on mobile
+            document.addEventListener('click', function(e) {
+                if (isMobile) {
                     if (!pruneLink.contains(e.target) && !pruneDropdown.contains(e.target)) {
                         pruneDropdown.classList.remove('show');
                     }
-                });
-            }
-
-            // Project dropdown logic
-            const projectParent = document.querySelector('.project-dropdown-parent');
-            const projectLink = document.getElementById('projectManagerLink');
-            const projectDropdown = document.getElementById('projectDropdownMenu');
-
-            if (projectParent && projectLink && projectDropdown) {
-                projectLink.addEventListener('click', function(e) {
-                    e.preventDefault();
-                    projectParent.classList.toggle('open');
-                    projectDropdown.classList.toggle('show');
-                });
-                
-                document.addEventListener('click', function(e) {
-                    if (!projectParent.contains(e.target)) {
-                        projectParent.classList.remove('open');
+                    if (!projectLink.contains(e.target) && !projectDropdown.contains(e.target)) {
                         projectDropdown.classList.remove('show');
                     }
+                }
+            });
+
+            // Staff Search
+            const searchInput = document.getElementById('staffSearch');
+            const staffCards = document.querySelectorAll('.staff-card');
+            if (searchInput) {
+                searchInput.addEventListener('input', function() {
+                    const term = this.value.toLowerCase();
+                    staffCards.forEach(card => {
+                        const text = card.textContent.toLowerCase();
+                        card.style.display = text.includes(term) ? '' : 'none';
+                    });
                 });
             }
 
-            // Add confirmation logic for form submissions
+            // Confirmation dialogs
             document.querySelectorAll('form').forEach(form => {
                 form.addEventListener('submit', async function(e) {
-                    const action = this.querySelector('input[name="action"]')?.value;
-                    const pendingAction = this.querySelector('input[name="pending_action"]')?.value;
-                    
-                    if (action === 'deactivate' || action === 'activate' || action === 'remove' ||
-                        pendingAction === 'accept_staff' || pendingAction === 'reject_staff') {
+                    const action = this.querySelector('[name="action"]')?.value;
+                    const pending = this.querySelector('[name="pending_action"]')?.value;
+
+                    if (['activate', 'deactivate', 'assign', 'remove', 'reactivate', 'accept_staff', 'reject_staff'].includes(action || pending)) {
                         e.preventDefault();
-                        
-                        let title, text, icon, confirmButtonText, showCancelButton = true;
-                        let confirmButtonColor = '#3085d6', cancelButtonColor = '#d33';
-                        
-                        if (action === 'deactivate') {
-                            title = 'Deactivate Staff Account?';
-                            text = 'This will prevent the staff member from accessing their account. They will be notified via email.';
-                            icon = 'warning';
-                            confirmButtonText = 'Yes, deactivate';
-                            confirmButtonColor = '#d33';
-                        } else if (action === 'activate') {
-                            title = 'Activate Staff Account?';
-                            text = 'This will grant the staff member access to their account.';
-                            icon = 'question';
-                            confirmButtonText = 'Yes, activate';
-                            confirmButtonColor = '#28a745';
-                        } else if (action === 'remove') {
-                            title = 'Remove Query Manager?';
-                            text = 'This will remove the staff member from query management duties.';
-                            icon = 'warning';
-                            confirmButtonText = 'Yes, remove';
-                            confirmButtonColor = '#d33';
-                        } else if (pendingAction === 'accept_staff') {
-                            title = 'Accept Staff Application?';
-                            text = 'This will approve their account and grant them access to the system.';
-                            icon = 'question';
-                            confirmButtonText = 'Yes, accept';
-                            confirmButtonColor = '#28a745';
-                        } else if (pendingAction === 'reject_staff') {
-                            title = 'Reject Staff Application?';
-                            text = 'This action cannot be undone. The applicant will be notified.';
-                            icon = 'warning';
-                            confirmButtonText = 'Yes, reject';
-                            confirmButtonColor = '#d33';
-                        }
-
                         const result = await Swal.fire({
-                            title: title,
-                            text: text,
-                            icon: icon,
+                            title: 'Are you sure?',
+                            text: 'This action cannot be undone.',
+                            icon: 'warning',
                             showCancelButton: true,
-                            confirmButtonColor: confirmButtonColor,
-                            cancelButtonColor: cancelButtonColor,
-                            confirmButtonText: confirmButtonText,
-                            cancelButtonText: 'Cancel',
-                            reverseButtons: true,
-                            focusCancel: true,
-                            customClass: {
-                                container: 'my-swal',
-                                popup: 'my-swal-popup',
-                                title: 'my-swal-title',
-                                content: 'my-swal-content',
-                                confirmButton: 'my-swal-confirm-button',
-                                cancelButton: 'my-swal-cancel-button'
-                            }
+                            confirmButtonColor: '#3085d6',
+                            cancelButtonColor: '#d33'
                         });
-
-                        if (result.isConfirmed) {
-                            this.submit();
-                        }
+                        if (result.isConfirmed) this.submit();
                     }
                 });
             });
 
-            // Search functionality
-            const searchInput = document.getElementById('searchInput');
-            const staffList = document.getElementById('staffList');
-            const staffItems = staffList.getElementsByClassName('staff-item');
-            const clearButton = document.createElement('button');
-            
-            // Add clear button to search input
-            clearButton.innerHTML = '<i class="fas fa-times"></i>';
-            clearButton.className = 'btn btn-link position-absolute end-0 top-50 translate-middle-y text-muted';
-            clearButton.style.display = 'none';
-            searchInput.parentElement.style.position = 'relative';
-            searchInput.parentElement.appendChild(clearButton);
-
-            // Style the search input and clear button
-            searchInput.style.paddingRight = '35px';
-            clearButton.style.zIndex = '5';
-            clearButton.style.border = 'none';
-            clearButton.style.background = 'none';
-            clearButton.style.padding = '0.375rem 0.75rem';
-
-            // Add event listeners
-            searchInput.addEventListener('input', handleSearch);
-            clearButton.addEventListener('click', clearSearch);
-
-            function handleSearch() {
-                const searchTerm = searchInput.value.toLowerCase();
-                clearButton.style.display = searchTerm ? 'block' : 'none';
-                
-                let hasResults = false;
-                
-                Array.from(staffItems).forEach(item => {
-                    const staffName = item.querySelector('.staff-name').textContent.toLowerCase();
-                    const staffEmail = item.querySelector('.staff-info-item:nth-child(1)').textContent.toLowerCase();
-                    const staffPhone = item.querySelector('.staff-info-item:nth-child(2)').textContent.toLowerCase();
-                    
-                    if (staffName.includes(searchTerm) || 
-                        staffEmail.includes(searchTerm) || 
-                        staffPhone.includes(searchTerm)) {
-                        item.style.display = '';
-                        hasResults = true;
-                    } else {
-                        item.style.display = 'none';
-                    }
-                });
-
-                // Show/hide no results message
-                const noResultsMsg = document.querySelector('.no-results-message');
-                if (!hasResults) {
-                    if (!noResultsMsg) {
-                        const message = document.createElement('div');
-                        message.className = 'col-12 no-results-message text-center py-4';
-                        message.innerHTML = `
-                            <div class="text-muted">
-                                <i class="fas fa-search fa-2x mb-3"></i>
-                                <h5>No matching staff members found</h5>
-                                <p>Try adjusting your search terms</p>
-                            </div>
-                        `;
-                        staffList.appendChild(message);
-                    }
-                } else if (noResultsMsg) {
-                    noResultsMsg.remove();
+            // Handle window resize
+            window.addEventListener('resize', function() {
+                if (window.innerWidth >= 992) {
+                    // On desktop, ensure mobile menu is closed
+                    sidebarNav.classList.remove('mobile-show');
+                    logoutContainer.classList.remove('mobile-show');
+                    mobileOverlay.classList.remove('show');
+                    document.body.style.overflow = '';
                 }
-            }
-
-            function clearSearch() {
-                searchInput.value = '';
-                clearButton.style.display = 'none';
-                Array.from(staffItems).forEach(item => item.style.display = '');
-                const noResultsMsg = document.querySelector('.no-results-message');
-                if (noResultsMsg) {
-                    noResultsMsg.remove();
-                }
-                searchInput.focus();
-            }
+            });
         });
     </script>
 </body>

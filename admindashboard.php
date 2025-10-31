@@ -301,7 +301,26 @@ while ($row = $result->fetch_assoc()) {
             box-shadow: 0 0 20px rgba(0, 0, 0, 0.05);
             border-right: 1px solid rgba(0, 0, 0, 0.05);
             z-index: 1040;
+            overflow-y: auto;
         }
+
+        .sidebar-header {
+            display: none;
+            align-items: center;
+            justify-content: space-between;
+            margin-bottom: 1rem;
+        }
+
+        .hamburger {
+            display: none;
+            font-size: 1.5rem;
+            cursor: pointer;
+            color: var(--primary-color);
+            padding: 8px 10px;
+            border-radius: 8px;
+            transition: background 0.2s ease;
+        }
+        .hamburger:hover { background: #f3f6f4; }
 
         .sidebar .nav-link {
             color: var(--dark-color);
@@ -311,6 +330,7 @@ while ($row = $result->fetch_assoc()) {
             position: relative;
             display: flex;
             align-items: center;
+            cursor: pointer;
         }
 
         .sidebar .nav-link:hover, .sidebar .nav-link.active {
@@ -362,11 +382,30 @@ while ($row = $result->fetch_assoc()) {
         .stat-card {
             background: linear-gradient(45deg, var(--primary-color), #00c853);
             color: white;
+            border-radius: 18px;
         }
 
         .stat-card .icon {
-            font-size: 2.5rem;
-            opacity: 0.8;
+            font-size: 2.1rem;
+            opacity: 0.85;
+        }
+
+        /* Make stat card content wrap nicely */
+        .stat-card .card-body .d-flex {
+            flex-wrap: wrap;
+            gap: 6px 12px;
+        }
+        .stat-card .card-title { line-height: 1.1; }
+        .stat-card h6.card-subtitle { margin-bottom: .35rem; }
+        .stat-card .card-text { margin-top: .25rem; }
+
+        /* Mobile tuning for stats */
+        @media (max-width: 575.98px) {
+            .stat-card .card-body { padding: 14px; }
+            .stat-card .card-title { font-size: 1.5rem; }
+            .stat-card h6.card-subtitle { font-size: .95rem; }
+            .stat-card .card-text { font-size: .9rem; }
+            .stat-card .icon { font-size: 1.6rem; opacity: .75; }
         }
 
         .table {
@@ -430,6 +469,16 @@ while ($row = $result->fetch_assoc()) {
             width: 100%;
         }
 
+        /* Topbar responsiveness */
+        .topbar {
+            flex-wrap: wrap;
+            gap: 12px;
+        }
+        @media (max-width: 575.98px) {
+            .topbar .profile-section { width: 100%; justify-content: space-between; }
+            .topbar .search-bar { flex: 1 1 100%; }
+        }
+
         @media (max-width: 991.98px) {
             .sidebar {
                 position: static;
@@ -437,9 +486,39 @@ while ($row = $result->fetch_assoc()) {
                 min-width: unset;
                 max-width: unset;
                 height: auto;
+                position: relative;
             }
             .main-content {
                 margin-left: 0;
+            }
+            .sidebar-header { 
+                display: flex; 
+                padding: 1rem 1rem 0;
+            }
+            .hamburger { 
+                display: block; 
+            }
+            .sidebar .nav.flex-column { 
+                display: none; 
+                padding: 0 1rem;
+            }
+            .sidebar .nav.flex-column.mobile-show { 
+                display: flex !important; 
+            }
+            .logout-container { 
+                display: none; 
+                position: static; 
+                padding: 1rem;
+                margin-top: 0;
+            }
+            .logout-container.mobile-show { 
+                display: block !important; 
+            }
+            .sidebar-dropdown-menu {
+                position: static;
+                box-shadow: none;
+                border: none;
+                padding-left: 1.5rem;
             }
         }
 
@@ -480,6 +559,24 @@ while ($row = $result->fetch_assoc()) {
             margin-bottom: 0;
         }
 
+        /* Remove hover behavior for desktop - only click */
+        @media (min-width: 992px) {
+            .prune-dropdown-parent .sidebar-dropdown-menu,
+            .project-dropdown-parent .sidebar-dropdown-menu {
+                display: none;
+            }
+            
+            .prune-dropdown-parent.active .sidebar-dropdown-menu,
+            .project-dropdown-parent.active .sidebar-dropdown-menu {
+                display: block;
+            }
+        }
+
+        /* Remove Bootstrap dropdown arrow */
+        .nav-link.dropdown-toggle::after {
+            display: none !important;
+        }
+
         /* Logout button styles */
         .logout-container {
             position: absolute;
@@ -488,6 +585,13 @@ while ($row = $result->fetch_assoc()) {
             right: 0;
             padding: 0 1.5rem;
             margin-top: auto;
+        }
+
+        @media (max-width: 991.98px) {
+            .logout-container {
+                position: static;
+                padding: 1rem;
+            }
         }
 
         .logout-btn {
@@ -576,15 +680,46 @@ while ($row = $result->fetch_assoc()) {
                 box-shadow: 0 4px 15px rgba(220, 53, 69, 0.2);
             }
         }
+
+        /* Mobile menu overlay */
+        .mobile-menu-overlay {
+            display: none;
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.5);
+            z-index: 1039;
+        }
+        .mobile-menu-overlay.show {
+            display: block;
+        }
     </style>
 </head>
 <body>
     <div class="container-fluid">
         <div class="row">
+            <!-- Mobile Menu Overlay -->
+            <div class="mobile-menu-overlay" id="mobileMenuOverlay"></div>
+            
             <!-- Sidebar -->
             <div class="col-md-3 col-lg-2 px-0 sidebar">
                 <div class="p-4">
-                    <div class="mb-4 d-flex align-items-center justify-content-center">
+                    <div class="sidebar-header">
+                        <div class="d-flex align-items-center">
+                            <div style="background:#fff; border-radius:12px; box-shadow:0 2px 8px rgba(0,0,0,0.08); padding:12px 18px; display:flex; flex-direction:column; align-items:center; min-width:90px;">
+                                <span style="font-size:1.5rem; font-weight:700; color:var(--primary-color); line-height:1;">leaf</span>
+                                <span style="font-size:1.1rem; font-weight:700; color:var(--primary-color); line-height:1;">
+                                    <span style="font-size:0.9rem; font-weight:600;">&amp;</span> root
+                                </span>
+                            </div>
+                        </div>
+                        <div class="hamburger" id="adminHamburger" aria-label="Toggle navigation" tabindex="0">
+                            <i class="fas fa-bars"></i>
+                        </div>
+                    </div>
+                    <div class="mb-4 d-none d-lg-flex align-items-center justify-content-center">
                         <div style="background:#fff; border-radius:12px; box-shadow:0 2px 8px rgba(0,0,0,0.08); padding:12px 18px; display:flex; flex-direction:column; align-items:center; min-width:90px;">
                             <span style="font-size:1.5rem; font-weight:700; color:var(--primary-color); line-height:1;">leaf</span>
                             <span style="font-size:1.1rem; font-weight:700; color:var(--primary-color); line-height:1;">
@@ -592,33 +727,26 @@ while ($row = $result->fetch_assoc()) {
                             </span>
                         </div>
                     </div>
-                    <h4 class="mb-0 text-center" style="font-weight:700; color:var(--primary-color); letter-spacing:1px;">Leaf and Roots</h4>
-                    <ul class="nav flex-column">
+                    <h4 class="mb-0 text-center d-none d-lg-block" style="font-weight:700; color:var(--primary-color); letter-spacing:1px;">Leaf and Roots</h4>
+                    <ul class="nav flex-column" id="adminSidebarNav">
                         <li class="nav-item">
                             <a class="nav-link active" href="admindashboard.php"><i class="fas fa-home me-2"></i>Dashboard</a>
                         </li>
-                        <!-- <li class="nav-item">
-                            <a class="nav-link" href="plant_add.php"><i class="fas fa-seedling me-2"></i>Plants</a>
-                        </li>
-                        <li class="nav-item">
-                        <a class="nav-link" href="category add.php"><i class="fas fa-tag me-2"></i>Category</a>
-                        </li> -->
                         <li class="nav-item prune-dropdown-parent">
-                            <a class="nav-link" href="prune_manager.php" id="pruneManagerLink" aria-haspopup="true" aria-expanded="false" tabindex="0">
+                            <a class="nav-link" href="#" id="pruneManagerLink" aria-haspopup="true" aria-expanded="false" tabindex="0">
                                 <i class="fas fa-scissors me-2"></i>Prune Manager
                             </a>
-                        </li>
-                        <li class="sidebar-dropdown-menu" id="pruneDropdownMenu">
-                            <a href="prune_manager.php?section=plant" class="dropdown-item" role="menuitem" tabindex="0"><i class="fas fa-seedling me-2"></i>Plant Management</a>
-                            <a href="prune_manager.php?section=category" class="dropdown-item" role="menuitem" tabindex="0"><i class="fas fa-tag me-2"></i>Category Management</a>
-                            <a href="staff_management.php?section=staff" class="dropdown-item" role="menuitem" tabindex="0"><i class="fas fa-user-friends me-2"></i>Staff Management</a>
+                            <div class="sidebar-dropdown-menu" id="pruneDropdownMenu">
+                                <a href="prune_manager.php?section=plant" class="dropdown-item" role="menuitem" tabindex="0"><i class="fas fa-seedling me-2"></i>Plant Management</a>
+                                <a href="prune_manager.php?section=category" class="dropdown-item" role="menuitem" tabindex="0"><i class="fas fa-tag me-2"></i>Category Management</a>
+                                <a href="staff_management.php?section=staff" class="dropdown-item" role="menuitem" tabindex="0"><i class="fas fa-user-friends me-2"></i>Staff Management</a>
+                            </div>
                         </li>
                         <li class="nav-item project-dropdown-parent">
                             <a class="nav-link" href="#" id="projectManagerLink" aria-haspopup="true" aria-expanded="false" tabindex="0">
                                 <i class="fas fa-project-diagram me-2"></i>Projects
                             </a>
                             <div class="sidebar-dropdown-menu" id="projectDropdownMenu" role="menu" aria-label="Project Submenu">
-                                <!-- <a href="add_blog.php" class="dropdown-item" role="menuitem" tabindex="0"><i class="fas fa-plus me-2"></i>Add Project</a> -->
                                 <a href="manage_project.php" class="dropdown-item" role="menuitem" tabindex="0"><i class="fas fa-tasks me-2"></i>Manage Projects</a>
                             </div>
                         </li>
@@ -637,7 +765,7 @@ while ($row = $result->fetch_assoc()) {
                             <a class="nav-link" href="settings.php"><i class="fas fa-cog me-2"></i>Settings</a>
                         </li>
                     </ul>
-                    <div class="logout-container">
+                    <div class="logout-container" id="adminLogoutContainer">
                         <a href="logout.php" class="logout-btn">
                             <i class="fas fa-sign-out-alt"></i>
                             <span class="btn-text">Logout</span>
@@ -650,7 +778,7 @@ while ($row = $result->fetch_assoc()) {
             <div class="col-md-9 col-lg-10 main-content">
                 <div class="p-4">
                     <!-- Top Bar -->
-                    <div class="d-flex justify-content-between align-items-center mb-4">
+                    <div class="d-flex justify-content-between align-items-center mb-4 topbar">
                         <div class="search-bar d-flex align-items-center">
                             <i class="fas fa-search text-muted me-2"></i>
                             <input type="text" id="searchInput" placeholder="Search..." class="form-control border-0 shadow-none">
@@ -672,8 +800,8 @@ while ($row = $result->fetch_assoc()) {
                     </div>
 
                     <!-- Statistics Cards -->
-                    <div class="row mb-4">
-                        <div class="col-md-3">
+                    <div class="row g-3 mb-4 row-cols-1 row-cols-sm-2 row-cols-lg-4">
+                        <div class="col">
                             <div class="card stat-card">
                                 <div class="card-body">
                                     <div class="d-flex justify-content-between align-items-center">
@@ -689,7 +817,7 @@ while ($row = $result->fetch_assoc()) {
                                 </div>
                             </div>
                         </div>
-                        <div class="col-md-3">
+                        <div class="col">
                             <div class="card stat-card">
                                 <div class="card-body">
                                     <div class="d-flex justify-content-between align-items-center">
@@ -705,7 +833,7 @@ while ($row = $result->fetch_assoc()) {
                                 </div>
                             </div>
                         </div>
-                        <div class="col-md-3">
+                        <div class="col">
                             <div class="card stat-card">
                                 <div class="card-body">
                                     <div class="d-flex justify-content-between align-items-center">
@@ -724,7 +852,7 @@ while ($row = $result->fetch_assoc()) {
                                 </div>
                             </div>
                         </div>
-                        <div class="col-md-3">
+                        <div class="col">
                             <div class="card stat-card">
                                 <div class="card-body">
                                     <div class="d-flex justify-content-between align-items-center">
@@ -907,40 +1035,113 @@ while ($row = $result->fetch_assoc()) {
         document.addEventListener('DOMContentLoaded', function() {
             const pruneLink = document.getElementById('pruneManagerLink');
             const pruneDropdown = document.getElementById('pruneDropdownMenu');
+            const projectLink = document.getElementById('projectManagerLink');
+            const projectDropdown = document.getElementById('projectDropdownMenu');
+            const hamburger = document.getElementById('adminHamburger');
+            const sidebarNav = document.getElementById('adminSidebarNav');
+            const logoutContainer = document.getElementById('adminLogoutContainer');
+            const mobileOverlay = document.getElementById('mobileMenuOverlay');
+            const isMobile = window.innerWidth < 992;
+            
+            // Track active dropdown
+            let activeDropdown = null;
 
+            // Mobile menu toggle function
+            function toggleMobileMenu() {
+                const isActive = sidebarNav.classList.contains('mobile-show');
+                
+                if (isActive) {
+                    sidebarNav.classList.remove('mobile-show');
+                    logoutContainer.classList.remove('mobile-show');
+                    mobileOverlay.classList.remove('show');
+                    document.body.style.overflow = '';
+                    // Close any open dropdowns when closing mobile menu
+                    closeAllDropdowns();
+                } else {
+                    sidebarNav.classList.add('mobile-show');
+                    logoutContainer.classList.add('mobile-show');
+                    mobileOverlay.classList.add('show');
+                    document.body.style.overflow = 'hidden';
+                }
+            }
+
+            // Close all dropdowns
+            function closeAllDropdowns() {
+                if (pruneDropdown) pruneDropdown.classList.remove('show');
+                if (projectDropdown) projectDropdown.classList.remove('show');
+                if (pruneLink) pruneLink.parentElement.classList.remove('active');
+                if (projectLink) projectLink.parentElement.classList.remove('active');
+                activeDropdown = null;
+            }
+
+            // Toggle dropdown functionality
+            function toggleDropdown(link, dropdown) {
+                // If this dropdown is already active, close it
+                if (activeDropdown === dropdown) {
+                    dropdown.classList.remove('show');
+                    link.parentElement.classList.remove('active');
+                    activeDropdown = null;
+                } else {
+                    // Close any other open dropdown
+                    closeAllDropdowns();
+                    
+                    // Open this dropdown
+                    dropdown.classList.add('show');
+                    link.parentElement.classList.add('active');
+                    activeDropdown = dropdown;
+                }
+            }
+
+            // Close mobile menu when clicking overlay
+            if (mobileOverlay) {
+                mobileOverlay.addEventListener('click', function() {
+                    toggleMobileMenu();
+                });
+            }
+
+            // Prune dropdown functionality
             if (pruneLink && pruneDropdown) {
                 pruneLink.addEventListener('click', function(e) {
                     e.preventDefault();
-                    pruneDropdown.classList.toggle('show');
-                });
-
-                // Optional: close dropdown when clicking outside
-                document.addEventListener('click', function(e) {
-                    if (!pruneLink.contains(e.target) && !pruneDropdown.contains(e.target)) {
-                        pruneDropdown.classList.remove('show');
-                    }
+                    e.stopPropagation();
+                    toggleDropdown(pruneLink, pruneDropdown);
                 });
             }
 
-            // Project dropdown logic
-            const projectParent = document.querySelector('.project-dropdown-parent');
-            const projectLink = document.getElementById('projectManagerLink');
-            const projectDropdown = document.getElementById('projectDropdownMenu');
-
-            if (projectParent && projectLink && projectDropdown) {
+            // Project dropdown functionality
+            if (projectLink && projectDropdown) {
                 projectLink.addEventListener('click', function(e) {
                     e.preventDefault();
-                    projectParent.classList.toggle('open');
-                    projectDropdown.classList.toggle('show');
+                    e.stopPropagation();
+                    toggleDropdown(projectLink, projectDropdown);
                 });
+            }
 
-                document.addEventListener('click', function(e) {
-                    if (!projectParent.contains(e.target)) {
-                        projectParent.classList.remove('open');
-                        projectDropdown.classList.remove('show');
+            // Hamburger menu functionality
+            if (hamburger && sidebarNav && logoutContainer) {
+                hamburger.addEventListener('click', function(e) {
+                    e.stopPropagation();
+                    toggleMobileMenu();
+                });
+                
+                hamburger.addEventListener('keypress', function(e) { 
+                    if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        toggleMobileMenu();
                     }
                 });
             }
+
+            // Close dropdowns when clicking outside
+            document.addEventListener('click', function(e) {
+                // Check if click is outside any dropdown
+                const isClickInsidePrune = pruneLink && (pruneLink.contains(e.target) || pruneDropdown.contains(e.target));
+                const isClickInsideProject = projectLink && (projectLink.contains(e.target) || projectDropdown.contains(e.target));
+                
+                if (!isClickInsidePrune && !isClickInsideProject) {
+                    closeAllDropdowns();
+                }
+            });
 
             // Search functionality
             const searchInput = document.getElementById('searchInput');
@@ -981,19 +1182,36 @@ while ($row = $result->fetch_assoc()) {
             }
 
             // Search input event
-            searchInput.addEventListener('input', function() {
-                performSearch(this.value);
-            });
+            if (searchInput) {
+                searchInput.addEventListener('input', function() {
+                    performSearch(this.value);
+                });
+            }
 
             // Clear search
-            clearSearch.addEventListener('click', function() {
-                searchInput.value = '';
-                performSearch('');
-                searchInput.focus();
-            });
+            if (clearSearch) {
+                clearSearch.addEventListener('click', function() {
+                    if (searchInput) {
+                        searchInput.value = '';
+                        performSearch('');
+                        searchInput.focus();
+                    }
+                });
+            }
 
             // Initial state
             performSearch('');
+
+            // Handle window resize
+            window.addEventListener('resize', function() {
+                if (window.innerWidth >= 992) {
+                    // On desktop, ensure mobile menu is closed
+                    sidebarNav.classList.remove('mobile-show');
+                    logoutContainer.classList.remove('mobile-show');
+                    mobileOverlay.classList.remove('show');
+                    document.body.style.overflow = '';
+                }
+            });
         });
     </script>
 </body>

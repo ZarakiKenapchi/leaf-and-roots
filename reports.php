@@ -16,6 +16,9 @@
         $filter = $_POST['filter'] ?? 'all';
         $date_range = $_POST['date_range'] ?? '7days';
 
+        // Initialize date condition
+        $date_condition = "";
+
         // Modify the date range conditions
         switch ($date_range) {
             case '24hours':
@@ -41,9 +44,9 @@
         // Add date condition
         $sql .= $date_condition;
 
-        // Add filter condition if specified
+        // FIXED: Add filter condition if specified - corrected the logic
         if ($filter !== 'all') {
-            $sql .= " AND l.action_type LIKE '%" . $conn->real_escape_string($filter) . "%'";
+            $sql .= " AND l.action_type = '" . $conn->real_escape_string($filter) . "'";
         }
 
         // Add final ordering
@@ -145,12 +148,33 @@
                         box-shadow: 0 0 20px rgba(0, 0, 0, 0.05);
                         border-right: 1px solid rgba(0, 0, 0, 0.05);
                         z-index: 1040;
+                        overflow-y: auto;
                     }
+                    .sidebar-header {
+                        display: none;
+                        align-items: center;
+                        justify-content: space-between;
+                        margin-bottom: 1rem;
+                    }
+                    .hamburger {
+                        display: none;
+                        font-size: 1.5rem;
+                        cursor: pointer;
+                        color: var(--primary-color);
+                        padding: 8px 10px;
+                        border-radius: 8px;
+                        transition: background 0.2s ease;
+                    }
+                    .hamburger:hover { background: #f3f6f4; }
                     .sidebar .nav-link {
                         color: var(--dark-color);
                         margin: 8px 0;
                         border-radius: 10px;
                         transition: all 0.3s ease;
+                        position: relative;
+                        display: flex;
+                        align-items: center;
+                        cursor: pointer;
                     }
                     .sidebar .nav-link:hover, .sidebar .nav-link.active {
                         background-color: var(--secondary-color);
@@ -173,9 +197,39 @@
                             min-width: unset;
                             max-width: unset;
                             height: auto;
+                            position: relative;
                         }
                         .main-content {
                             margin-left: 0;
+                        }
+                        .sidebar-header { 
+                            display: flex; 
+                            padding: 1rem 1rem 0;
+                        }
+                        .hamburger { 
+                            display: block; 
+                        }
+                        .sidebar .nav.flex-column { 
+                            display: none; 
+                            padding: 0 1rem;
+                        }
+                        .sidebar .nav.flex-column.mobile-show { 
+                            display: flex !important; 
+                        }
+                        .logout-container { 
+                            display: none; 
+                            position: static; 
+                            padding: 1rem;
+                            margin-top: 0;
+                        }
+                        .logout-container.mobile-show { 
+                            display: block !important; 
+                        }
+                        .sidebar-dropdown-menu {
+                            position: static;
+                            box-shadow: none;
+                            border: none;
+                            padding-left: 1.5rem;
                         }
                     }
                     .sidebar-dropdown-menu {
@@ -241,6 +295,12 @@
                         right: 0;
                         padding: 0 1.5rem;
                         margin-top: auto;
+                    }
+                    @media (max-width: 991.98px) {
+                        .logout-container {
+                            position: static;
+                            padding: 1rem;
+                        }
                     }
                     .logout-btn {
                         display: flex;
@@ -376,11 +436,36 @@
                         justify-content: space-between;
                         align-items: center;
                     }
+                    @media (max-width: 768px) {
+                        .pdf-preview-header {
+                            flex-direction: column;
+                            gap: 1rem;
+                            align-items: flex-start;
+                        }
+                        .pdf-preview-header .d-flex {
+                            width: 100%;
+                            justify-content: space-between;
+                        }
+                    }
                     .pdf-content {
                         background: white;
                         padding: 2rem;
                         border-radius: 10px;
                         box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+                    }
+                    @media (max-width: 768px) {
+                        .pdf-content {
+                            padding: 1rem;
+                        margin: 0 -0.5rem;
+                        border-radius: 0;
+                        box-shadow: none;
+                        border: 1px solid #e0e0e0;
+                        overflow-x: auto;
+                        font-size: 0.9rem;
+                        line-height: 1.4;
+                        max-width: 100%;
+                            overflow-x: auto;
+                        }
                     }
                     .pdf-header {
                         text-align: center;
@@ -392,6 +477,12 @@
                         margin-bottom: 0.5rem;
                         font-weight: 600;
                     }
+                    @media (max-width: 768px) {
+                        .pdf-title {
+                            font-size: 20px;
+                        margin-bottom: 0.25rem;
+                        }
+                    }
                     .pdf-subtitle {
                         color: #666;
                     }
@@ -399,6 +490,14 @@
                         width: 100%;
                         border-collapse: collapse;
                         margin: 1rem 0;
+                    }
+                    @media (max-width: 768px) {
+                        .pdf-table {
+                            font-size: 0.8rem;
+                            display: block;
+                            overflow-x: auto;
+                            white-space: nowrap;
+                        }
                     }
                     .pdf-table th {
                         background-color: #e8f5e9;
@@ -408,9 +507,21 @@
                         border: 1px solid #ddd;
                         font-weight: 600;
                     }
+                    @media (max-width: 768px) {
+                        .pdf-table th {
+                            padding: 8px;
+                            font-size: 0.8rem;
+                        }
+                    }
                     .pdf-table td {
                         padding: 10px;
                         border: 1px solid #ddd;
+                    }
+                    @media (max-width: 768px) {
+                        .pdf-table td {
+                            padding: 6px;
+                            font-size: 0.8rem;
+                        }
                     }
                     .pdf-table tr:nth-child(even) {
                         background-color: #f9f9f9;
@@ -423,15 +534,56 @@
                         padding-top: 1rem;
                         border-top: 1px solid #eee;
                     }
+                    @media (max-width: 768px) {
+                        .pdf-footer {
+                            font-size: 10px;
+                            margin-top: 1rem;
+                        padding-top: 0.5rem;
+                        }
+                    }
+                    /* Mobile menu overlay */
+                    .mobile-menu-overlay {
+                        display: none;
+                        position: fixed;
+                        top: 0;
+                        left: 0;
+                        width: 100%;
+                        height: 100%;
+                        background: rgba(0, 0, 0, 0.5);
+                        z-index: 1039;
+                    }
+                    .mobile-menu-overlay.show {
+                        display: block;
+                    }
+                    /* Remove Bootstrap dropdown arrow */
+                    .nav-link.dropdown-toggle::after {
+                        display: none !important;
+                    }
                 </style>
             </head>
             <body>
                 <div class="container-fluid">
                     <div class="row">
+                        <!-- Mobile Menu Overlay -->
+                        <div class="mobile-menu-overlay" id="mobileMenuOverlay"></div>
+                        
                         <!-- Sidebar -->
                         <div class="col-md-3 col-lg-2 px-0 sidebar">
                             <div class="p-4">
-                                <div class="mb-4 d-flex align-items-center justify-content-center">
+                                <div class="sidebar-header">
+                                    <div class="d-flex align-items-center">
+                                        <div style="background:#fff; border-radius:12px; box-shadow:0 2px 8px rgba(0,0,0,0.08); padding:12px 18px; display:flex; flex-direction:column; align-items:center; min-width:90px;">
+                                            <span style="font-size:1.5rem; font-weight:700; color:var(--primary-color); line-height:1;">leaf</span>
+                                            <span style="font-size:1.1rem; font-weight:700; color:var(--primary-color); line-height:1;">
+                                                <span style="font-size:0.9rem; font-weight:600;">&</span> root
+                                            </span>
+                                        </div>
+                                    </div>
+                                    <div class="hamburger" id="adminHamburger" aria-label="Toggle navigation" tabindex="0">
+                                        <i class="fas fa-bars"></i>
+                                    </div>
+                                </div>
+                                <div class="mb-4 d-none d-lg-flex align-items-center justify-content-center">
                                     <div style="background:#fff; border-radius:12px; box-shadow:0 2px 8px rgba(0,0,0,0.08); padding:12px 18px; display:flex; flex-direction:column; align-items:center; min-width:90px;">
                                         <span style="font-size:1.5rem; font-weight:700; color:var(--primary-color); line-height:1;">leaf</span>
                                         <span style="font-size:1.1rem; font-weight:700; color:var(--primary-color); line-height:1;">
@@ -439,33 +591,26 @@
                                         </span>
                                     </div>
                                 </div>
-                                <h4 class="mb-0 text-center" style="font-weight:700; color:var(--primary-color); letter-spacing:1px;">Leaf and Roots</h4>
-                                <ul class="nav flex-column">
+                                <h4 class="mb-0 text-center d-none d-lg-block" style="font-weight:700; color:var(--primary-color); letter-spacing:1px;">Leaf and Roots</h4>
+                                <ul class="nav flex-column" id="adminSidebarNav">
                                     <li class="nav-item">
                                         <a class="nav-link" href="admindashboard.php"><i class="fas fa-home me-2"></i>Dashboard</a>
                                     </li>
-                                    <!-- <li class="nav-item">
-                                        <a class="nav-link" href="plant_add.php"><i class="fas fa-seedling me-2"></i>Plants</a>
-                                    </li>
-                                    <li class="nav-item">
-                                        <a class="nav-link" href="category add.php"><i class="fas fa-tag me-2"></i>Category</a>
-                                    </li> -->
                                     <li class="nav-item prune-dropdown-parent">
-                                        <a class="nav-link" href="prune_manager.php" id="pruneManagerLink" aria-haspopup="true" aria-expanded="false" tabindex="0">
+                                        <a class="nav-link" href="#" id="pruneManagerLink" aria-haspopup="true" aria-expanded="false" tabindex="0">
                                             <i class="fas fa-scissors me-2"></i>Prune Manager
                                         </a>
-                                    </li>
-                                    <li class="sidebar-dropdown-menu" id="pruneDropdownMenu">
-                                        <a href="prune_manager.php?section=plant" class="dropdown-item" role="menuitem" tabindex="0"><i class="fas fa-seedling me-2"></i>Plant Management</a>
-                                        <a href="prune_manager.php?section=category" class="dropdown-item" role="menuitem" tabindex="0"><i class="fas fa-tag me-2"></i>Category Management</a>
-                                        <a href="staff_management.php?section=staff" class="dropdown-item" role="menuitem" tabindex="0"><i class="fas fa-user-friends me-2"></i>Staff Management</a>
+                                        <div class="sidebar-dropdown-menu" id="pruneDropdownMenu">
+                                            <a href="prune_manager.php?section=plant" class="dropdown-item" role="menuitem" tabindex="0"><i class="fas fa-seedling me-2"></i>Plant Management</a>
+                                            <a href="prune_manager.php?section=category" class="dropdown-item" role="menuitem" tabindex="0"><i class="fas fa-tag me-2"></i>Category Management</a>
+                                            <a href="staff_management.php?section=staff" class="dropdown-item" role="menuitem" tabindex="0"><i class="fas fa-user-friends me-2"></i>Staff Management</a>
+                                        </div>
                                     </li>
                                     <li class="nav-item project-dropdown-parent">
                                         <a class="nav-link" href="#" id="projectManagerLink" aria-haspopup="true" aria-expanded="false" tabindex="0">
                                             <i class="fas fa-project-diagram me-2"></i>Projects
                                         </a>
                                         <div class="sidebar-dropdown-menu" id="projectDropdownMenu" role="menu" aria-label="Project Submenu">
-                                            <!-- <a href="add_blog.php" class="dropdown-item" role="menuitem" tabindex="0"><i class="fas fa-plus me-2"></i>Add Project</a> -->
                                             <a href="manage_project.php" class="dropdown-item" role="menuitem" tabindex="0"><i class="fas fa-tasks me-2"></i>Manage Projects</a>
                                         </div>
                                     </li>
@@ -484,7 +629,7 @@
                                         <a class="nav-link" href="settings.php"><i class="fas fa-cog me-2"></i>Settings</a>
                                     </li>
                                 </ul>
-                                <div class="logout-container">
+                                <div class="logout-container" id="adminLogoutContainer">
                                     <a href="logout.php" class="logout-btn">
                                         <i class="fas fa-sign-out-alt"></i>
                                         <span class="btn-text">Logout</span>
@@ -517,6 +662,13 @@
                                     <div class="text-center mb-4">
                                         <h2 class="mb-3">Admin Activity Report</h2>
                                         <p class="text-muted">Generated on: <?php echo date('Y-m-d h:i A'); ?></p>
+                                        <p class="text-muted">
+                                            Filter: 
+                                            <?php 
+                                            echo "Date Range: " . htmlspecialchars($_POST['date_range'] ?? '7days') . 
+                                                 " | Activity Type: " . htmlspecialchars($_POST['filter'] ?? 'all');
+                                            ?>
+                                        </p>
                                     </div>
                                     
                                     <table class="pdf-table">
@@ -529,14 +681,21 @@
                                             </tr>
                                         </thead>
                                         <tbody>
-                                            <?php while ($row = $result->fetch_assoc()): ?>
+                                            <?php 
+                                            if ($result->num_rows > 0) {
+                                                while ($row = $result->fetch_assoc()): ?>
+                                                    <tr>
+                                                        <td><?php echo date('d M Y h:i A', strtotime($row['created_at'])); ?></td>
+                                                        <td><?php echo htmlspecialchars($row['admin_name']); ?></td>
+                                                        <td><?php echo htmlspecialchars($row['action_type']); ?></td>
+                                                        <td><?php echo htmlspecialchars(substr($row['action_details'], 0, 50)); ?></td>
+                                                    </tr>
+                                                <?php endwhile; 
+                                            } else { ?>
                                                 <tr>
-                                                    <td><?php echo date('d M Y h:i A', strtotime($row['created_at'])); ?></td>
-                                                    <td><?php echo htmlspecialchars($row['admin_name']); ?></td>
-                                                    <td><?php echo htmlspecialchars($row['action_type']); ?></td>
-                                                    <td><?php echo htmlspecialchars(substr($row['action_details'], 0, 50)); ?></td>
+                                                    <td colspan="4" class="text-center">No activities found for the selected filters</td>
                                                 </tr>
-                                            <?php endwhile; ?>
+                                            <?php } ?>
                                         </tbody>
                                     </table>
                                     
@@ -554,35 +713,121 @@
                     document.addEventListener('DOMContentLoaded', function() {
                         const pruneLink = document.getElementById('pruneManagerLink');
                         const pruneDropdown = document.getElementById('pruneDropdownMenu');
+                        const projectLink = document.getElementById('projectManagerLink');
+                        const projectDropdown = document.getElementById('projectDropdownMenu');
+                        const hamburger = document.getElementById('adminHamburger');
+                        const sidebarNav = document.getElementById('adminSidebarNav');
+                        const logoutContainer = document.getElementById('adminLogoutContainer');
+                        const mobileOverlay = document.getElementById('mobileMenuOverlay');
+                        
+                        // Track active dropdown
+                        let activeDropdown = null;
 
+                        // Mobile menu toggle function
+                        function toggleMobileMenu() {
+                            const isActive = sidebarNav.classList.contains('mobile-show');
+                            
+                            if (isActive) {
+                                sidebarNav.classList.remove('mobile-show');
+                                logoutContainer.classList.remove('mobile-show');
+                                mobileOverlay.classList.remove('show');
+                                document.body.style.overflow = '';
+                                // Close any open dropdowns when closing mobile menu
+                                closeAllDropdowns();
+                            } else {
+                                sidebarNav.classList.add('mobile-show');
+                                logoutContainer.classList.add('mobile-show');
+                                mobileOverlay.classList.add('show');
+                                document.body.style.overflow = 'hidden';
+                            }
+                        }
+
+                        // Close all dropdowns
+                        function closeAllDropdowns() {
+                            if (pruneDropdown) pruneDropdown.classList.remove('show');
+                            if (projectDropdown) projectDropdown.classList.remove('show');
+                            if (pruneLink) pruneLink.parentElement.classList.remove('active');
+                            if (projectLink) projectLink.parentElement.classList.remove('active');
+                            activeDropdown = null;
+                        }
+
+                        // Toggle dropdown functionality
+                        function toggleDropdown(link, dropdown) {
+                            // If this dropdown is already active, close it
+                            if (activeDropdown === dropdown) {
+                                dropdown.classList.remove('show');
+                                link.parentElement.classList.remove('active');
+                                activeDropdown = null;
+                            } else {
+                                // Close any other open dropdown
+                                closeAllDropdowns();
+                                
+                                // Open this dropdown
+                                dropdown.classList.add('show');
+                                link.parentElement.classList.add('active');
+                                activeDropdown = dropdown;
+                            }
+                        }
+
+                        // Close mobile menu when clicking overlay
+                        if (mobileOverlay) {
+                            mobileOverlay.addEventListener('click', function() {
+                                toggleMobileMenu();
+                            });
+                        }
+
+                        // Prune dropdown functionality
                         if (pruneLink && pruneDropdown) {
                             pruneLink.addEventListener('click', function(e) {
                                 e.preventDefault();
                                 e.stopPropagation();
-                                pruneDropdown.classList.toggle('show');
+                                toggleDropdown(pruneLink, pruneDropdown);
                             });
                         }
 
-                        const projectLink = document.getElementById('projectManagerLink');
-                        const projectDropdown = document.getElementById('projectDropdownMenu');
-                        const projectParent = document.querySelector('.project-dropdown-parent');
-
-                        if (projectLink && projectDropdown && projectParent) {
+                        // Project dropdown functionality
+                        if (projectLink && projectDropdown) {
                             projectLink.addEventListener('click', function(e) {
                                 e.preventDefault();
                                 e.stopPropagation();
-                                projectParent.classList.toggle('open');
-                                projectDropdown.classList.toggle('show');
+                                toggleDropdown(projectLink, projectDropdown);
                             });
                         }
 
+                        // Hamburger menu functionality
+                        if (hamburger && sidebarNav && logoutContainer) {
+                            hamburger.addEventListener('click', function(e) {
+                                e.stopPropagation();
+                                toggleMobileMenu();
+                            });
+                            
+                            hamburger.addEventListener('keypress', function(e) { 
+                                if (e.key === 'Enter' || e.key === ' ') {
+                                    e.preventDefault();
+                                    toggleMobileMenu();
+                                }
+                            });
+                        }
+
+                        // Close dropdowns when clicking outside
                         document.addEventListener('click', function(e) {
-                            if (pruneDropdown && !pruneLink.contains(e.target) && !pruneDropdown.contains(e.target)) {
-                                pruneDropdown.classList.remove('show');
+                            // Check if click is outside any dropdown
+                            const isClickInsidePrune = pruneLink && (pruneLink.contains(e.target) || pruneDropdown.contains(e.target));
+                            const isClickInsideProject = projectLink && (projectLink.contains(e.target) || projectDropdown.contains(e.target));
+                            
+                            if (!isClickInsidePrune && !isClickInsideProject) {
+                                closeAllDropdowns();
                             }
-                            if (projectDropdown && !projectParent.contains(e.target)) {
-                                projectParent.classList.remove('open');
-                                projectDropdown.classList.remove('show');
+                        });
+
+                        // Handle window resize
+                        window.addEventListener('resize', function() {
+                            if (window.innerWidth >= 992) {
+                                // On desktop, ensure mobile menu is closed
+                                sidebarNav.classList.remove('mobile-show');
+                                logoutContainer.classList.remove('mobile-show');
+                                mobileOverlay.classList.remove('show');
+                                document.body.style.overflow = '';
                             }
                         });
                     });
@@ -638,10 +883,12 @@
             --warning-color: #ff9800;
             --danger-color: #f44336;
         }
+
         body {
             font-family: 'Poppins', sans-serif;
             background-color: #f0f2f5;
         }
+
         .sidebar {
             background: rgba(255, 255, 255, 0.95);
             backdrop-filter: blur(10px);
@@ -649,33 +896,113 @@
             top: 0;
             left: 0;
             height: 100vh;
-            width: 16.6667%;
+            width: 16.6667%; /* col-md-3 col-lg-2 */
             min-width: 200px;
             max-width: 260px;
             box-shadow: 0 0 20px rgba(0, 0, 0, 0.05);
             border-right: 1px solid rgba(0, 0, 0, 0.05);
             z-index: 1040;
+            overflow-y: auto;
         }
+
+        .sidebar-header {
+            display: none;
+            align-items: center;
+            justify-content: space-between;
+            margin-bottom: 1rem;
+        }
+
+        .hamburger {
+            display: none;
+            font-size: 1.5rem;
+            cursor: pointer;
+            color: var(--primary-color);
+            padding: 8px 10px;
+            border-radius: 8px;
+            transition: background 0.2s ease;
+        }
+        .hamburger:hover { background: #f3f6f4; }
+
         .sidebar .nav-link {
             color: var(--dark-color);
             margin: 8px 0;
             border-radius: 10px;
             transition: all 0.3s ease;
+            position: relative;
+            display: flex;
+            align-items: center;
+            cursor: pointer;
         }
+
         .sidebar .nav-link:hover, .sidebar .nav-link.active {
             background-color: var(--secondary-color);
             color: var(--primary-color);
         }
+
+        .sidebar .nav-link .badge {
+            padding: 0.35em 0.65em;
+            font-size: 0.75em;
+            font-weight: 600;
+            transition: all 0.2s ease;
+            margin-left: auto;
+        }
+
+        .sidebar .nav-link:hover .badge {
+            transform: scale(1.1);
+            box-shadow: 0 3px 6px rgba(220, 53, 69, 0.3);
+        }
+
+        .badge.bg-danger {
+            background-color: #dc3545 !important;
+            box-shadow: 0 2px 4px rgba(220, 53, 69, 0.2);
+        }
+
         .sidebar .nav-link i {
             width: 24px;
             text-align: center;
         }
+
         .main-content {
             background-color: #f0f2f5;
             margin-left: 16.6667%;
             min-height: 100vh;
             transition: margin-left 0.3s;
         }
+
+        .card {
+            border: none;
+            border-radius: 15px;
+            box-shadow: 0 2px 15px rgba(0, 0, 0, 0.05);
+            transition: transform 0.3s ease;
+        }
+
+        .card:hover {
+            transform: translateY(-5px);
+        }
+
+        .search-bar {
+            background: white;
+            border-radius: 10px;
+            padding: 10px 20px;
+            box-shadow: 0 2px 15px rgba(0, 0, 0, 0.05);
+        }
+
+        .search-bar input {
+            border: none;
+            outline: none;
+            width: 100%;
+        }
+
+        /* Topbar responsiveness */
+        .topbar {
+            flex-wrap: wrap;
+            gap: 12px;
+        }
+        @media (max-width: 575.98px) {
+            .topbar .profile-section { width: 100%; justify-content: space-between; }
+            .topbar .search-bar { flex: 1 1 100%; }
+        }
+
         @media (max-width: 991.98px) {
             .sidebar {
                 position: static;
@@ -683,11 +1010,42 @@
                 min-width: unset;
                 max-width: unset;
                 height: auto;
+                position: relative;
             }
             .main-content {
                 margin-left: 0;
             }
+            .sidebar-header { 
+                display: flex; 
+                padding: 1rem 1rem 0;
+            }
+            .hamburger { 
+                display: block; 
+            }
+            .sidebar .nav.flex-column { 
+                display: none; 
+                padding: 0 1rem;
+            }
+            .sidebar .nav.flex-column.mobile-show { 
+                display: flex !important; 
+            }
+            .logout-container { 
+                display: none; 
+                position: static; 
+                padding: 1rem;
+                margin-top: 0;
+            }
+            .logout-container.mobile-show { 
+                display: block !important; 
+            }
+            .sidebar-dropdown-menu {
+                position: static;
+                box-shadow: none;
+                border: none;
+                padding-left: 1.5rem;
+            }
         }
+
         .sidebar-dropdown-menu {
             display: none;
             background: #fff;
@@ -724,26 +1082,26 @@
         .prune-dropdown-parent .nav-link, .project-dropdown-parent .nav-link {
             margin-bottom: 0;
         }
-        .card-header {
-            background: none !important;
-            color: var(--primary-color) !important;
-            border-radius: 15px 15px 0 0 !important;
-            font-weight: 700;
-            font-size: 1.5rem;
-            border-bottom: 1px solid #e0e0e0;
-            padding: 1.5rem 2rem 1rem 2rem;
-            display: flex;
-            align-items: center;
-            gap: 0.5rem;
+
+        /* Remove hover behavior for desktop - only click */
+        @media (min-width: 992px) {
+            .prune-dropdown-parent .sidebar-dropdown-menu,
+            .project-dropdown-parent .sidebar-dropdown-menu {
+                display: none;
+            }
+            
+            .prune-dropdown-parent.active .sidebar-dropdown-menu,
+            .project-dropdown-parent.active .sidebar-dropdown-menu {
+                display: block;
+            }
         }
-        .card-header i {
-            color: var(--primary-color);
+
+        /* Remove Bootstrap dropdown arrow */
+        .nav-link.dropdown-toggle::after {
+            display: none !important;
         }
-        .card-body {
-            padding: 2rem 2rem 1.5rem 2rem;
-            background: #fff;
-            border-radius: 0 0 15px 15px;
-        }
+
+        /* Logout button styles */
         .logout-container {
             position: absolute;
             bottom: 20px;
@@ -752,6 +1110,14 @@
             padding: 0 1.5rem;
             margin-top: auto;
         }
+
+        @media (max-width: 991.98px) {
+            .logout-container {
+                position: static;
+                padding: 1rem;
+            }
+        }
+
         .logout-btn {
             display: flex;
             align-items: center;
@@ -763,31 +1129,33 @@
             transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
             box-shadow: 0 4px 15px rgba(220, 53, 69, 0.2);
         }
+
         .logout-btn:hover {
             transform: translateY(-2px);
             box-shadow: 0 6px 20px rgba(220, 53, 69, 0.3);
             color: white;
         }
+
         .logout-btn i {
             margin-right: 10px;
             transition: transform 0.3s ease;
         }
+
         .logout-btn:hover i {
             transform: translateX(-4px) rotate(-180deg);
         }
+
         .logout-btn .btn-text {
             font-weight: 500;
             letter-spacing: 0.5px;
         }
-        @keyframes pulse {
-            0% { box-shadow: 0 4px 15px rgba(220, 53, 69, 0.2); }
-            50% { box-shadow: 0 4px 25px rgba(220, 53, 69, 0.4); }
-            100% { box-shadow: 0 4px 15px rgba(220, 53, 69, 0.2); }
-        }
+
         .logout-btn:active {
             transform: scale(0.95);
             animation: pulse 0.3s ease-in-out;
         }
+
+        /* Notification Badge Styles */
         .notification-badge {
             font-size: 0.7rem;
             padding: 0.25rem 0.5rem;
@@ -795,17 +1163,64 @@
             animation: badge-pulse 2s infinite;
             box-shadow: 0 0 0 rgba(220, 53, 69, 0.4);
         }
+
         @keyframes badge-pulse {
-            0% { box-shadow: 0 0 0 0 rgba(220, 53, 69, 0.4); }
-            70% { box-shadow: 0 0 0 10px rgba(220, 53, 69, 0); }
-            100% { box-shadow: 0 0 0 0 rgba(220, 53, 69, 0); }
+            0% {
+                box-shadow: 0 0 0 0 rgba(220, 53, 69, 0.4);
+            }
+            70% {
+                box-shadow: 0 0 0 10px rgba(220, 53, 69, 0);
+            }
+            100% {
+                box-shadow: 0 0 0 0 rgba(220, 53, 69, 0);
+            }
         }
+
         .nav-link .notification-badge {
             transition: all 0.3s ease;
         }
+
         .nav-link:hover .notification-badge {
             transform: scale(1.1);
         }
+
+        /* Remove old badge styles that conflict */
+        .sidebar .nav-link .badge {
+            padding: 0.35em 0.65em;
+            font-size: 0.75em;
+            font-weight: 600;
+            transition: all 0.2s ease;
+            margin-left: auto;
+        }
+
+        @keyframes pulse {
+            0% {
+                box-shadow: 0 4px 15px rgba(220, 53, 69, 0.2);
+            }
+            50% {
+                box-shadow: 0 4px 25px rgba(220, 53, 69, 0.4);
+            }
+            100% {
+                box-shadow: 0 4px 15px rgba(220, 53, 69, 0.2);
+            }
+        }
+
+        /* Mobile menu overlay */
+        .mobile-menu-overlay {
+            display: none;
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.5);
+            z-index: 1039;
+        }
+        .mobile-menu-overlay.show {
+            display: block;
+        }
+
+        /* Report specific styles */
         .report-card {
             background: white;
             border-radius: 15px;
@@ -816,6 +1231,19 @@
         .report-card .card-header {
             padding: 1.5rem;
             border-bottom: 1px solid rgba(0, 0, 0, 0.08);
+            background: none !important;
+            color: var(--primary-color) !important;
+            border-radius: 15px 15px 0 0 !important;
+            font-weight: 700;
+            font-size: 1.5rem;
+        }
+        .report-card .card-header i {
+            color: var(--primary-color);
+        }
+        .report-card .card-body {
+            padding: 2rem 2rem 1.5rem 2rem;
+            background: #fff;
+            border-radius: 0 0 15px 15px;
         }
         .report-card .form-select {
             border: 2px solid #e0e0e0;
@@ -861,49 +1289,79 @@
             color: #2c3e50;
             margin-bottom: 0.5rem;
         }
+
+        /* Responsive form adjustments */
+        @media (max-width: 768px) {
+            .report-card .card-body {
+                padding: 1rem;
+            }
+            .report-card .card-header {
+                padding: 1rem;
+                font-size: 1.25rem;
+            }
+        }
+
+        @media (max-width: 576px) {
+            .report-card .form-select,
+            .report-card .btn-primary {
+                font-size: 0.9rem;
+            }
+            .report-card .table {
+                font-size: 0.85rem;
+            }
+        }
     </style>
 </head>
 <body>
     <div class="container-fluid">
         <div class="row">
+            <!-- Mobile Menu Overlay -->
+            <div class="mobile-menu-overlay" id="mobileMenuOverlay"></div>
+            
             <!-- Sidebar -->
             <div class="col-md-3 col-lg-2 px-0 sidebar">
                 <div class="p-4">
-                    <div class="mb-4 d-flex align-items-center justify-content-center">
+                    <div class="sidebar-header">
+                        <div class="d-flex align-items-center">
+                            <div style="background:#fff; border-radius:12px; box-shadow:0 2px 8px rgba(0,0,0,0.08); padding:12px 18px; display:flex; flex-direction:column; align-items:center; min-width:90px;">
+                                <span style="font-size:1.5rem; font-weight:700; color:var(--primary-color); line-height:1;">leaf</span>
+                                <span style="font-size:1.1rem; font-weight:700; color:var(--primary-color); line-height:1;">
+                                    <span style="font-size:0.9rem; font-weight:600;">&amp;</span> root
+                                </span>
+                            </div>
+                        </div>
+                        <div class="hamburger" id="adminHamburger" aria-label="Toggle navigation" tabindex="0">
+                            <i class="fas fa-bars"></i>
+                        </div>
+                    </div>
+                    <div class="mb-4 d-none d-lg-flex align-items-center justify-content-center">
                         <div style="background:#fff; border-radius:12px; box-shadow:0 2px 8px rgba(0,0,0,0.08); padding:12px 18px; display:flex; flex-direction:column; align-items:center; min-width:90px;">
                             <span style="font-size:1.5rem; font-weight:700; color:var(--primary-color); line-height:1;">leaf</span>
                             <span style="font-size:1.1rem; font-weight:700; color:var(--primary-color); line-height:1;">
-                                <span style="font-size:0.9rem; font-weight:600;">&</span> root
+                                <span style="font-size:0.9rem; font-weight:600;">&amp;</span> root
                             </span>
                         </div>
                     </div>
-                    <h4 class="mb-0 text-center" style="font-weight:700; color:var(--primary-color); letter-spacing:1px;">Leaf and Roots</h4>
-                    <ul class="nav flex-column">
+                    <h4 class="mb-0 text-center d-none d-lg-block" style="font-weight:700; color:var(--primary-color); letter-spacing:1px;">Leaf and Roots</h4>
+                    <ul class="nav flex-column" id="adminSidebarNav">
                         <li class="nav-item">
                             <a class="nav-link" href="admindashboard.php"><i class="fas fa-home me-2"></i>Dashboard</a>
                         </li>
-                        <!-- <li class="nav-item">
-                            <a class="nav-link" href="plant_add.php"><i class="fas fa-seedling me-2"></i>Plants</a>
-                        </li>
-                        <li class="nav-item">
-                            <a class="nav-link" href="category add.php"><i class="fas fa-tag me-2"></i>Category</a>
-                        </li> -->
                         <li class="nav-item prune-dropdown-parent">
-                            <a class="nav-link" href="prune_manager.php" id="pruneManagerLink" aria-haspopup="true" aria-expanded="false" tabindex="0">
+                            <a class="nav-link" href="#" id="pruneManagerLink" aria-haspopup="true" aria-expanded="false" tabindex="0">
                                 <i class="fas fa-scissors me-2"></i>Prune Manager
                             </a>
-                        </li>
-                        <li class="sidebar-dropdown-menu" id="pruneDropdownMenu">
+                            <div class="sidebar-dropdown-menu" id="pruneDropdownMenu">
                                 <a href="prune_manager.php?section=plant" class="dropdown-item" role="menuitem" tabindex="0"><i class="fas fa-seedling me-2"></i>Plant Management</a>
                                 <a href="prune_manager.php?section=category" class="dropdown-item" role="menuitem" tabindex="0"><i class="fas fa-tag me-2"></i>Category Management</a>
                                 <a href="staff_management.php?section=staff" class="dropdown-item" role="menuitem" tabindex="0"><i class="fas fa-user-friends me-2"></i>Staff Management</a>
+                            </div>
                         </li>
                         <li class="nav-item project-dropdown-parent">
                             <a class="nav-link" href="#" id="projectManagerLink" aria-haspopup="true" aria-expanded="false" tabindex="0">
                                 <i class="fas fa-project-diagram me-2"></i>Projects
                             </a>
                             <div class="sidebar-dropdown-menu" id="projectDropdownMenu" role="menu" aria-label="Project Submenu">
-                                <!-- <a href="add_blog.php" class="dropdown-item" role="menuitem" tabindex="0"><i class="fas fa-plus me-2"></i>Add Project</a> -->
                                 <a href="manage_project.php" class="dropdown-item" role="menuitem" tabindex="0"><i class="fas fa-tasks me-2"></i>Manage Projects</a>
                             </div>
                         </li>
@@ -922,7 +1380,7 @@
                             <a class="nav-link" href="settings.php"><i class="fas fa-cog me-2"></i>Settings</a>
                         </li>
                     </ul>
-                    <div class="logout-container">
+                    <div class="logout-container" id="adminLogoutContainer">
                         <a href="logout.php" class="logout-btn">
                             <i class="fas fa-sign-out-alt"></i>
                             <span class="btn-text">Logout</span>
@@ -930,9 +1388,11 @@
                     </div>
                 </div>
             </div>
+
             <!-- Main Content -->
             <div class="col-md-9 col-lg-10 main-content">
                 <div class="p-4">
+                    <!-- Report Card -->
                     <div class="report-card">
                         <div class="card-header">
                             <h5 class="mb-0"><i class="fas fa-history me-2"></i>Admin Activity Report</h5>
@@ -1034,43 +1494,178 @@
             </div>
         </div>
     </div>
-    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+
+    <!-- Bootstrap JS and dependencies -->
+    <script src="https://cdn.jsdelivr.net/npm/@popperjs/core@2.11.6/dist/umd/popper.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.min.js"></script>
     <script>
         document.addEventListener('DOMContentLoaded', function() {
             const pruneLink = document.getElementById('pruneManagerLink');
             const pruneDropdown = document.getElementById('pruneDropdownMenu');
+            const projectLink = document.getElementById('projectManagerLink');
+            const projectDropdown = document.getElementById('projectDropdownMenu');
+            const hamburger = document.getElementById('adminHamburger');
+            const sidebarNav = document.getElementById('adminSidebarNav');
+            const logoutContainer = document.getElementById('adminLogoutContainer');
+            const mobileOverlay = document.getElementById('mobileMenuOverlay');
+            const isMobile = window.innerWidth < 992;
+            
+            // Track active dropdown
+            let activeDropdown = null;
 
-            if (pruneLink && pruneDropdown) {
-                pruneLink.addEventListener('click', function(e) 
-                {
-                    e.preventDefault();
-                    e.stopPropagation();
-                    pruneDropdown.classList.toggle('show');
+            // Mobile menu toggle function
+            function toggleMobileMenu() {
+                const isActive = sidebarNav.classList.contains('mobile-show');
+                
+                if (isActive) {
+                    sidebarNav.classList.remove('mobile-show');
+                    logoutContainer.classList.remove('mobile-show');
+                    mobileOverlay.classList.remove('show');
+                    document.body.style.overflow = '';
+                    // Close any open dropdowns when closing mobile menu
+                    closeAllDropdowns();
+                } else {
+                    sidebarNav.classList.add('mobile-show');
+                    logoutContainer.classList.add('mobile-show');
+                    mobileOverlay.classList.add('show');
+                    document.body.style.overflow = 'hidden';
+                }
+            }
+
+            // Close all dropdowns
+            function closeAllDropdowns() {
+                if (pruneDropdown) pruneDropdown.classList.remove('show');
+                if (projectDropdown) projectDropdown.classList.remove('show');
+                if (pruneLink) pruneLink.parentElement.classList.remove('active');
+                if (projectLink) projectLink.parentElement.classList.remove('active');
+                activeDropdown = null;
+            }
+
+            // Toggle dropdown functionality
+            function toggleDropdown(link, dropdown) {
+                // If this dropdown is already active, close it
+                if (activeDropdown === dropdown) {
+                    dropdown.classList.remove('show');
+                    link.parentElement.classList.remove('active');
+                    activeDropdown = null;
+                } else {
+                    // Close any other open dropdown
+                    closeAllDropdowns();
+                    
+                    // Open this dropdown
+                    dropdown.classList.add('show');
+                    link.parentElement.classList.add('active');
+                    activeDropdown = dropdown;
+                }
+            }
+
+            // Close mobile menu when clicking overlay
+            if (mobileOverlay) {
+                mobileOverlay.addEventListener('click', function() {
+                    toggleMobileMenu();
                 });
             }
 
-            const projectLink = document.getElementById('projectManagerLink');
-            const projectDropdown = document.getElementById('projectDropdownMenu');
-            const projectParent = document.querySelector('.project-dropdown-parent');
+            // Prune dropdown functionality
+            if (pruneLink && pruneDropdown) {
+                pruneLink.addEventListener('click', function(e) {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    toggleDropdown(pruneLink, pruneDropdown);
+                });
+            }
 
-            if (projectLink && projectDropdown && projectParent) {
+            // Project dropdown functionality
+            if (projectLink && projectDropdown) {
                 projectLink.addEventListener('click', function(e) {
                     e.preventDefault();
                     e.stopPropagation();
-                    projectParent.classList.toggle('open');
-                    projectDropdown.classList.toggle('show');
+                    toggleDropdown(projectLink, projectDropdown);
                 });
             }
 
-                document.addEventListener('click', function(e) {
-                if (pruneDropdown && !pruneLink.contains(e.target) && !pruneDropdown.contains(e.target)) {
-                    pruneDropdown.classList.remove('show');
-                }
-                if (projectDropdown && !projectParent.contains(e.target)) {
-                        projectParent.classList.remove('open');
-                    projectDropdown.classList.remove('show');
+            // Hamburger menu functionality
+            if (hamburger && sidebarNav && logoutContainer) {
+                hamburger.addEventListener('click', function(e) {
+                    e.stopPropagation();
+                    toggleMobileMenu();
+                });
+                
+                hamburger.addEventListener('keypress', function(e) { 
+                    if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        toggleMobileMenu();
                     }
                 });
+            }
+
+            // Close dropdowns when clicking outside
+            document.addEventListener('click', function(e) {
+                // Check if click is outside any dropdown
+                const isClickInsidePrune = pruneLink && (pruneLink.contains(e.target) || pruneDropdown.contains(e.target));
+                const isClickInsideProject = projectLink && (projectLink.contains(e.target) || projectDropdown.contains(e.target));
+                
+                if (!isClickInsidePrune && !isClickInsideProject) {
+                    closeAllDropdowns();
+                }
+            });
+
+            // Search functionality
+            const searchInput = document.getElementById('searchInput');
+            const clearSearch = document.getElementById('clearSearch');
+            const tableRows = document.querySelectorAll('table tbody tr');
+            const noMatchesMessage = document.getElementById('noMatchesMessage');
+
+            function performSearch(searchTerm) {
+                searchTerm = searchTerm.toLowerCase();
+                let matchFound = false;
+                
+                // Search in table rows
+                tableRows.forEach(row => {
+                    const text = row.textContent.toLowerCase();
+                    if (text.includes(searchTerm)) {
+                        row.style.display = '';
+                        matchFound = true;
+                    } else {
+                        row.style.display = 'none';
+                    }
+                });
+
+                // Show/hide clear button
+                clearSearch.style.display = searchTerm ? 'block' : 'none';
+            }
+
+            // Search input event
+            if (searchInput) {
+                searchInput.addEventListener('input', function() {
+                    performSearch(this.value);
+                });
+            }
+
+            // Clear search
+            if (clearSearch) {
+                clearSearch.addEventListener('click', function() {
+                    if (searchInput) {
+                        searchInput.value = '';
+                        performSearch('');
+                        searchInput.focus();
+                    }
+                });
+            }
+
+            // Initial state
+            performSearch('');
+
+            // Handle window resize
+            window.addEventListener('resize', function() {
+                if (window.innerWidth >= 992) {
+                    // On desktop, ensure mobile menu is closed
+                    sidebarNav.classList.remove('mobile-show');
+                    logoutContainer.classList.remove('mobile-show');
+                    mobileOverlay.classList.remove('show');
+                    document.body.style.overflow = '';
+                }
+            });
         });
     </script>
 </body>

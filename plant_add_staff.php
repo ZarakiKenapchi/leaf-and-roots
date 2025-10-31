@@ -15,7 +15,7 @@ if (!isset($_SESSION['staff_id'])) {
 
 // Fetch categories for dropdown
 $categories = [];
-$category_sql = "SELECT id, category_name FROM categories ORDER BY category_name ASC";
+$category_sql = "SELECT id, category_name FROM categories WHERE status = 'active' ORDER BY category_name ASC";
 $category_result = $conn->query($category_sql);
 if ($category_result) {
     while ($row = $category_result->fetch_assoc()) {
@@ -165,6 +165,18 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
             justify-content: center;
             transition: opacity 0.4s ease;
         }
+        /* Mobile responsiveness to mirror staffdashboard */
+        @media (max-width: 768px) {
+            .main-content {
+                margin-left: 0;
+                padding: 1rem;
+                padding-top: 70px;
+            }
+            [data-aos] {
+                opacity: 1 !important;
+                transform: none !important;
+            }
+        }
         .loading-spinner {
             width: 40px;
             height: 40px;
@@ -302,7 +314,7 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
     }
     ?>
     <div class="main-content">
-        <div class="welcome-card-wrapper mb-6">
+        <div class="welcome-card-wrapper mb-6 w-full max-w-2xl mx-auto">
             <div class="card welcome-card" data-aos="zoom-in">
                 <div class="p-6 relative">
                     <h2 class="text-2xl font-bold tracking-tight">Add a New Plant 🌱</h2>
